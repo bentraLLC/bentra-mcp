@@ -1,0 +1,79 @@
+"""Files of local workflows (stored in Bentra, not a Git repo) and their published versions."""
+
+from typing import Annotated, Any
+
+from pydantic import Field
+
+from ..client import BentraClient
+from . import ToolSpec, destructive, read, uid, write
+
+WorkflowId = Annotated[str, Field(description="UUID of a workflow whose files live in Bentra.")]
+FilePath = Annotated[
+    str,
+    Field(
+        description="Relative path such as `.bento/workflow/workflow.yml` or `src/main.py`. "
+        "Allowed extensions: .py .js .sh .yml .yaml .txt .json .md .cfg .toml .ini"
+    ),
+]
+VersionId = Annotated[
+    str | None, Field(description="Read a published version instead of the editable draft.")
+]
+
+
+def build(client: BentraClient) -> list[ToolSpec]:
+    def base(workflow_id: str) -> str:
+        return f"workflows/{uid(workflow_id, 'workflow_id')}"
+
+    async def list_files(workflow_id: WorkflowId, version_id: VersionId = None) -> dict[str, Any]:
+        """List file paths in the workflow's draft (or a published version). Required files
+        can't be deleted."""
+        return await client.get(f"{base(workflow_id)}/files/", version=version_id)
+
+    async def read_file(
+        workflow_id: WorkflowId, path: FilePath, version_id: VersionId = None
+    ) -> dict[str, Any]:
+        """Read one file's content from the draft (or a published version)."""
+        return await client.get(
+            f"{base(workflow_id)}/files/content/", path=path, version=version_id
+        )
+
+    async def create_file(
+        workflow_id: WorkflowId, path: FilePath, content: str = ""
+    ) -> dict[str, Any]:
+        """Add a new file to the draft. Fails if the path already exists (use update_file).
+        Not live until publish_version."""
+        return await client.post(f"{base(workflow_id)}/files/", {"path": path, "content": content})
+
+    async def update_file(workflow_id: WorkflowId, path: FilePath, content: str) -> dict[str, Any]:
+        """Replace an existing draft file's whole content. Not live until publish_version."""
+        return await client.put(
+            f"{base(workflow_id)}/files/content/", {"path": path, "content": content}
+        )
+
+    async def delete_file(workflow_id: WorkflowId, path: FilePath) -> dict[str, Any]:
+        """Delete a file from the draft. Required files can't be deleted."""
+        return await client.delete(f"{base(workflow_id)}/files/content/", path=path)
+
+    async def list_versions(workflow_id: WorkflowId) -> dict[str, Any]:
+        """Published versions, newest first; `is_active` marks the one that runs."""
+        return await client.get(f"{base(workflow_id)}/versions/")
+
+    async def publish_version(
+        workflow_id: WorkflowId,
+        label: Annotated[
+            str, Field(max_length=255, description="Short note, e.g. 'add region'")
+        ] = "",
+    ) -> dict[str, Any]:
+        """Snapshot the draft into a new version and make it the one that runs. Fails if
+        workflow.yml (or form.yml for request workflows) is invalid."""
+        return await client.post(f"{base(workflow_id)}/versions/", {"label": label})
+
+    return [
+        read(list_files),
+        read(read_file),
+        write(create_file),
+        destructive(update_file, idempotent=True),
+        destructive(delete_file, idempotent=True),
+        read(list_versions),
+        destructive(publish_version),
+    ]

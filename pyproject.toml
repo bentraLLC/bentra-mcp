@@ -1,0 +1,45 @@
+[project]
+name = "bentra-mcp"
+version = "0.1.0"
+description = "MCP server that lets AI agents work in Bentra as you, through the Bentra API"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "LicenseRef-Proprietary"
+dependencies = [
+    "mcp==2.2.0",
+    "httpx2>=2.13,<3",
+    "pydantic>=2.12,<3",
+]
+
+[project.scripts]
+bentra-mcp = "bentra_mcp.server:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "anyio>=4.9",
+    "ruff>=0.7",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bentra_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: talks to a real Bentra (needs BENTRA_* env vars)"]
+addopts = "-m 'not integration'"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]

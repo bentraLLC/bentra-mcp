@@ -1,0 +1,40 @@
+"""Tool definitions grouped into toolsets. Each module's build(client) returns ToolSpecs."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from mcp.server.mcpserver.exceptions import ToolError
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    fn: Callable[..., Any]
+    read_only: bool = False
+    destructive: bool = False
+    idempotent: bool = False
+
+    @property
+    def name(self) -> str:
+        return self.fn.__name__
+
+
+def read(fn: Callable[..., Any]) -> ToolSpec:
+    return ToolSpec(fn, read_only=True, idempotent=True)
+
+
+def write(fn: Callable[..., Any], *, idempotent: bool = False) -> ToolSpec:
+    return ToolSpec(fn, idempotent=idempotent)
+
+
+def destructive(fn: Callable[..., Any], *, idempotent: bool = False) -> ToolSpec:
+    return ToolSpec(fn, destructive=True, idempotent=idempotent)
+
+
+def uid(value: str, what: str) -> str:
+    """Validate an ID before it goes into a URL path."""
+    try:
+        return str(UUID(str(value)))
+    except ValueError as exc:
+        raise ToolError(f"{what} must be a UUID, got {value!r}.") from exc
