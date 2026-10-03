@@ -59,15 +59,33 @@ class AuthKitTokenVerifier:
 
 
 class RateLimiter:
-    """Token bucket per caller. In-process: each replica limits independently."""
+    """Token bucket per caller. In-process: each replica limits independently. Buckets idle long
+    enough to have refilled are forgotten, so memory stays proportional to active callers."""
+
+    SWEEP_EVERY = 1000
 
     def __init__(self, per_minute: int, burst: int):
         self._rate = per_minute / 60.0
         self._capacity = float(burst)
+        self._refill_seconds = self._capacity / self._rate
         self._buckets: dict[str, tuple[float, float]] = {}
+        self._checks = 0
+
+    def __len__(self) -> int:
+        return len(self._buckets)
+
+    def _sweep(self, now: float) -> None:
+        idle = [
+            k for k, (_, updated) in self._buckets.items() if now - updated >= self._refill_seconds
+        ]
+        for key in idle:
+            del self._buckets[key]
 
     def check(self, key: str) -> None:
         now = time.monotonic()
+        self._checks += 1
+        if self._checks % self.SWEEP_EVERY == 0:
+            self._sweep(now)
         tokens, updated = self._buckets.get(key, (self._capacity, now))
         tokens = min(self._capacity, tokens + (now - updated) * self._rate)
         if tokens < 1:

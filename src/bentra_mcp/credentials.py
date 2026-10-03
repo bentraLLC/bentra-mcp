@@ -17,6 +17,7 @@ from .config import Config
 
 REFRESH_MARGIN_SECONDS = 60
 ORGS_CACHE_SECONDS = 60
+MAX_CACHE_ENTRIES = 10_000
 NO_ACCESS = (
     "Bentra refused access: you may not belong to that organization, or this agent session "
     "was revoked in Settings > API Access. Sign in again or pick another organization."
@@ -97,7 +98,7 @@ class ExchangedCredentials:
             return cached[0]
         body = await self._exchange("token/", {"subject_token": access.token, "organization": org})
         expires = _epoch(body.get("expires_at")) or now + REFRESH_MARGIN_SECONDS * 2
-        self._tokens[key] = (body["token"], expires)
+        _store(self._tokens, key, (body["token"], expires), now)
         return body["token"]
 
     async def organizations(self) -> list[dict[str, str]]:
@@ -108,7 +109,7 @@ class ExchangedCredentials:
             return cached[0]
         body = await self._exchange("organizations/", {"subject_token": access.token})
         orgs = [{"slug": o["slug"], "name": o["name"]} for o in body.get("organizations", [])]
-        self._orgs[(sub, sid)] = (orgs, now + ORGS_CACHE_SECONDS)
+        _store(self._orgs, (sub, sid), (orgs, now + ORGS_CACHE_SECONDS), now)
         return orgs
 
     def default_org(self) -> str | None:
@@ -116,6 +117,19 @@ class ExchangedCredentials:
 
     def caller(self) -> str:
         return self._access()[1][0]
+
+
+def _store(cache: dict, key: Any, entry: tuple[Any, float], now: float) -> None:
+    """Insert an (value, expires_at) entry, keeping the cache bounded: expired entries are
+    dropped first, then the oldest ones."""
+    cache.pop(key, None)
+    cache[key] = entry
+    if len(cache) <= MAX_CACHE_ENTRIES:
+        return
+    for stale in [k for k, (_, expires) in cache.items() if expires <= now]:
+        del cache[stale]
+    while len(cache) > MAX_CACHE_ENTRIES:
+        del cache[next(iter(cache))]
 
 
 def _epoch(value: Any) -> float | None:

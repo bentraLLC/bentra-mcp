@@ -97,7 +97,7 @@ class BentraClient:
         params: dict[str, Any] | None = None,
         json: dict[str, Any] | None = None,
     ) -> Any:
-        if self._limiter:
+        if self._limiter is not None:
             self._limiter.check(self.credentials.caller())
         slug = await self.resolve_org(org)
         token = await self.credentials.token_for(slug)

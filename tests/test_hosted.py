@@ -1,5 +1,6 @@
 """Hosted mode: token exchange, org resolution, and OAuth over streamable HTTP."""
 
+import time
 from unittest.mock import patch
 
 import httpx2
@@ -210,3 +211,25 @@ async def test_healthz(asgi):
     ) as http:
         response = await http.get("/healthz")
     assert response.json()["status"] == "ok"
+
+
+def test_rate_limiter_forgets_idle_callers():
+    limiter = RateLimiter(per_minute=60, burst=2)
+    limiter.check("a")
+    limiter.check("b")
+    assert len(limiter) == 2
+    with patch("bentra_mcp.auth.time.monotonic", return_value=time.monotonic() + 10):
+        limiter._sweep(time.monotonic() + 10)
+    assert len(limiter) == 0
+
+
+def test_token_cache_is_bounded():
+    from bentra_mcp import credentials
+
+    cache = {}
+    now = time.time()
+    with patch.object(credentials, "MAX_CACHE_ENTRIES", 3):
+        credentials._store(cache, "expired", ("x", now - 1), now)
+        for key in ("a", "b", "c", "d"):
+            credentials._store(cache, key, ("x", now + 100), now)
+    assert list(cache) == ["b", "c", "d"]
