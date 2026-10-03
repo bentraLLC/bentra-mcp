@@ -1,0 +1,7 @@
+Bentra MCP server deployed.
+
+Clients connect to: {{ .Values.mcp.resourceUrl }}
+Health check:       kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "bentra-mcp.fullname" . }} 8000:{{ .Values.service.port }} && curl localhost:8000/healthz
+
+Bentra must trust this server: set MCP_SERVICE_TOKEN_SHA256 to the sha256 of the service token,
+WORKOS_AUTHKIT_DOMAIN={{ .Values.mcp.authkitDomain }} and MCP_RESOURCE_URL={{ .Values.mcp.resourceUrl }}.

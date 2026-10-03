@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -17,3 +21,18 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest
+
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Helm lint
+        run: helm lint charts/bentra-mcp --set mcp.authkitDomain=auth.example.com --set mcp.serviceToken=ci
+      - name: Validate rendered manifests
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          helm template ci charts/bentra-mcp \
+            --set mcp.authkitDomain=auth.example.com --set mcp.serviceToken=ci \
+            --set ingress.enabled=true --set autoscaling.enabled=true \
+            | ./kubeconform -summary -strict

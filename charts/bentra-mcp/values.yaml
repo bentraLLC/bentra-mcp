@@ -1,0 +1,69 @@
+# Hosted Bentra MCP server.
+image:
+  repository: ghcr.io/bentrallc/mcp
+  tag: "edge"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+replicaCount: 2
+
+mcp:
+  # Bentra base URL the server calls (in-cluster or public).
+  bentraUrl: "https://app.bentra.io"
+  # WorkOS AuthKit domain that signs users' access tokens.
+  authkitDomain: ""
+  # Public URL clients connect to; must match a resource indicator in WorkOS.
+  resourceUrl: "https://mcp.bentra.io/mcp"
+  # Host names the server answers for (DNS-rebinding protection). Defaults to resourceUrl's host.
+  allowedHosts: []
+  ratePerMinute: 60
+  rateBurst: 20
+  # Shared secret Bentra trusts for the token exchange (its sha256 goes in Bentra's
+  # MCP_SERVICE_TOKEN_SHA256). Set serviceToken, or point existingSecret at a Secret with
+  # key `service-token`.
+  serviceToken: ""
+  existingSecret: ""
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: mcp.bentra.io
+  tls:
+    enabled: true
+    secretName: bentra-mcp-tls
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+terminationGracePeriodSeconds: 30
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+extraEnv: []
+
+nameOverride: ""
+fullnameOverride: ""
