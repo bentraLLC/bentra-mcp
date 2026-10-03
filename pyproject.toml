@@ -1,6 +1,6 @@
 [project]
 name = "bentra-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP server that lets AI agents work in Bentra as you, through the Bentra API"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -42,4 +42,4 @@ select = ["E", "F", "I", "B", "UP", "S"]
 ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S105", "S106"]
+"tests/*" = ["S105", "S106", "S107"]

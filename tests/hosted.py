@@ -1,0 +1,94 @@
+"""Helpers for hosted (http) mode tests: locally signed AuthKit tokens and a fake Bentra that
+serves both the token exchange and the org-scoped API."""
+
+import json
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+
+import httpx2
+import jwt
+from cryptography.hazmat.primitives.asymmetric import rsa
+from mcp.server.auth.middleware.auth_context import auth_context_var
+from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+from mcp.server.auth.provider import AccessToken
+
+from bentra_mcp.config import Config
+
+AUTHKIT = "auth.bentra.test"
+RESOURCE = "https://mcp.bentra.test/mcp"
+SERVICE_TOKEN = "svc-secret"
+PRIVATE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+HTTP_CONFIG = Config(
+    url="https://bentra.test",
+    transport="http",
+    service_token=SERVICE_TOKEN,
+    authkit_domain=AUTHKIT,
+    resource_url=RESOURCE,
+    allowed_hosts=("mcp.bentra.test",),
+)
+
+
+def sign(private_key=PRIVATE_KEY, **overrides) -> str:
+    now = int(time.time())
+    claims = {
+        "iss": f"https://{AUTHKIT}",
+        "aud": RESOURCE,
+        "sub": "user_01ABC",
+        "org_id": "org_01XYZ",
+        "sid": "consent_01",
+        "client_id": "client_claude",
+        "iat": now,
+        "exp": now + 300,
+        **overrides,
+    }
+    return jwt.encode({k: v for k, v in claims.items() if v is not None}, private_key, "RS256")
+
+
+class _Key:
+    key = PRIVATE_KEY.public_key()
+
+
+class FakeJwks:
+    def get_signing_key_from_jwt(self, token):
+        return _Key()
+
+
+@contextmanager
+def signed_in(subject="user_01ABC", sid="consent_01", token="authkit-access-token"):
+    access = AccessToken(
+        token=token, client_id="client_claude", scopes=[], subject=subject, claims={"sid": sid}
+    )
+    reset = auth_context_var.set(AuthenticatedUser(access))
+    try:
+        yield access
+    finally:
+        auth_context_var.reset(reset)
+
+
+@dataclass
+class FakeHostedBentra:
+    orgs: list = field(default_factory=lambda: [{"slug": "acme", "name": "Acme"}])
+    exchange_status: int = 200
+    exchanges: list = field(default_factory=list)
+    api_calls: list = field(default_factory=list)
+
+    def handler(self, request: httpx2.Request) -> httpx2.Response:
+        path = request.url.path
+        if path.startswith("/api/v1/mcp/"):
+            assert request.headers["authorization"] == f"Bearer {SERVICE_TOKEN}"
+            body = json.loads(request.content)
+            self.exchanges.append((path, body))
+            if self.exchange_status != 200:
+                return httpx2.Response(self.exchange_status, json={"error": "no"})
+            if path.endswith("organizations/"):
+                return httpx2.Response(200, json={"organizations": self.orgs})
+            org = body["organization"]
+            n = len(self.exchanges)
+            return httpx2.Response(
+                200,
+                json={"token": f"delegated-{org}-{n}", "expires_at": "2099-01-01T00:00:00+00:00"},
+            )
+        self.api_calls.append(request)
+        return httpx2.Response(200, json={"results": [], "path": path})

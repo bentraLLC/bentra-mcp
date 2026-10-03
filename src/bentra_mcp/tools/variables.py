@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from ..client import BentraClient
-from . import ToolSpec, destructive, read, uid, write
+from . import Org, ToolSpec, destructive, read, uid, write
 
 WorkflowId = Annotated[str, Field(description="Workflow UUID.")]
 CollectionId = Annotated[str, Field(description="Variable collection UUID.")]
@@ -30,21 +30,26 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def list_variable_collections(
         workspace: Annotated[str | None, Field(description="Only this workspace slug.")] = None,
         page: Annotated[int, Field(ge=1)] = 1,
+        org: Org = None,
     ) -> dict[str, Any]:
         """List variable collections in workspaces you belong to."""
-        return await client.get("variable-collections/", workspace=workspace, page=page)
+        return await client.get(org, "variable-collections/", workspace=workspace, page=page)
 
-    async def get_variable_collection(collection_id: CollectionId) -> dict[str, Any]:
+    async def get_variable_collection(
+        collection_id: CollectionId, org: Org = None
+    ) -> dict[str, Any]:
         """A collection and its variables. Secrets show a masked display_value."""
-        return await client.get(f"variable-collections/{uid(collection_id, 'collection_id')}/")
+        return await client.get(org, f"variable-collections/{uid(collection_id, 'collection_id')}/")
 
     async def create_variable_collection(
         workspace: Annotated[str, Field(description="Slug of a workspace you belong to.")],
         name: Annotated[str, Field(min_length=1, max_length=255)],
         description: str = "",
+        org: Org = None,
     ) -> dict[str, Any]:
         """Create an empty variable collection. Needs the manage-collections permission."""
         return await client.post(
+            org,
             "variable-collections/",
             {"workspace": workspace, "name": name, "description": description},
         )
@@ -55,10 +60,12 @@ def build(client: BentraClient) -> list[ToolSpec]:
         value: str = "",
         is_secret: bool = False,
         treat_as_json: bool = False,
+        org: Org = None,
     ) -> dict[str, Any]:
         """Add a variable to a collection. Secrets are stored in the secret store and can't be
         read back."""
         return await client.post(
+            org,
             f"variable-collections/{uid(collection_id, 'collection_id')}/variables/",
             _variable_body(key, value, is_secret, treat_as_json),
         )
@@ -70,28 +77,31 @@ def build(client: BentraClient) -> list[ToolSpec]:
         value: str | None = None,
         is_secret: bool | None = None,
         treat_as_json: bool | None = None,
+        org: Org = None,
     ) -> dict[str, Any]:
         """Change a collection variable. Omitted fields keep their current value (including a
         secret's value when renaming it)."""
         return await client.patch(
+            org,
             f"variable-collections/{uid(collection_id, 'collection_id')}/variables/"
             f"{uid(variable_id, 'variable_id')}/",
             _variable_body(key, value, is_secret, treat_as_json),
         )
 
     async def delete_collection_variable(
-        collection_id: CollectionId, variable_id: VariableId
+        collection_id: CollectionId, variable_id: VariableId, org: Org = None
     ) -> dict[str, Any]:
         """Delete a variable from a collection (and its secret value)."""
         return await client.delete(
+            org,
             f"variable-collections/{uid(collection_id, 'collection_id')}/variables/"
-            f"{uid(variable_id, 'variable_id')}/"
+            f"{uid(variable_id, 'variable_id')}/",
         )
 
-    async def list_workflow_variables(workflow_id: WorkflowId) -> dict[str, Any]:
+    async def list_workflow_variables(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """A workflow's own variables plus its attached collections in precedence order.
         Needs manage-variables permission on the workflow."""
-        return await client.get(f"workflows/{uid(workflow_id, 'workflow_id')}/variables/")
+        return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/variables/")
 
     async def add_workflow_variable(
         workflow_id: WorkflowId,
@@ -99,9 +109,11 @@ def build(client: BentraClient) -> list[ToolSpec]:
         value: str = "",
         is_secret: bool = False,
         treat_as_json: bool = False,
+        org: Org = None,
     ) -> dict[str, Any]:
         """Add a variable to one workflow; it is set as an environment variable in its runs."""
         return await client.post(
+            org,
             f"workflows/{uid(workflow_id, 'workflow_id')}/variables/",
             _variable_body(key, value, is_secret, treat_as_json),
         )
@@ -113,39 +125,44 @@ def build(client: BentraClient) -> list[ToolSpec]:
         value: str | None = None,
         is_secret: bool | None = None,
         treat_as_json: bool | None = None,
+        org: Org = None,
     ) -> dict[str, Any]:
         """Change a workflow variable. Omitted fields keep their current value."""
         return await client.patch(
+            org,
             f"workflows/{uid(workflow_id, 'workflow_id')}/variables/"
             f"{uid(variable_id, 'variable_id')}/",
             _variable_body(key, value, is_secret, treat_as_json),
         )
 
     async def delete_workflow_variable(
-        workflow_id: WorkflowId, variable_id: VariableId
+        workflow_id: WorkflowId, variable_id: VariableId, org: Org = None
     ) -> dict[str, Any]:
         """Delete a workflow variable (and its secret value)."""
         return await client.delete(
+            org,
             f"workflows/{uid(workflow_id, 'workflow_id')}/variables/"
-            f"{uid(variable_id, 'variable_id')}/"
+            f"{uid(variable_id, 'variable_id')}/",
         )
 
     async def attach_collection(
-        workflow_id: WorkflowId, collection_id: CollectionId
+        workflow_id: WorkflowId, collection_id: CollectionId, org: Org = None
     ) -> dict[str, Any]:
         """Attach a collection (same workspace) to a workflow so its variables reach runs."""
         return await client.post(
+            org,
             f"workflows/{uid(workflow_id, 'workflow_id')}/variable-collections/",
             {"collection_id": uid(collection_id, "collection_id")},
         )
 
     async def detach_collection(
-        workflow_id: WorkflowId, collection_id: CollectionId
+        workflow_id: WorkflowId, collection_id: CollectionId, org: Org = None
     ) -> dict[str, Any]:
         """Detach a collection from a workflow."""
         return await client.delete(
+            org,
             f"workflows/{uid(workflow_id, 'workflow_id')}/variable-collections/"
-            f"{uid(collection_id, 'collection_id')}/"
+            f"{uid(collection_id, 'collection_id')}/",
         )
 
     return [

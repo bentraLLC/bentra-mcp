@@ -38,6 +38,7 @@ async def test_read_only_registers_only_reads_and_no_prompt(config, client):
 async def test_toolset_filter(config, client):
     server = build_server(replace(config, toolsets=("runs",)), client)
     assert set(await tool_map(server)) == {
+        "list_organizations",
         "trigger_run",
         "list_runs",
         "get_run",
@@ -51,6 +52,12 @@ async def test_form_schema_resource_reads_from_bentra(server, bentra):
     contents = list(await server.read_resource("bentra://schemas/form"))
     assert '"title": "Bento Form"' in contents[0].content
     assert bentra.last.url.path == "/orgs/acme/api/v1/schemas/form/"
+
+
+async def test_list_organizations_in_stdio_mode(server):
+    result = await server.call_tool("list_organizations", {})
+    assert not result.is_error
+    assert '"slug": "acme"' in result.content[0].text
 
 
 async def test_create_request_workflow_prompt(server):

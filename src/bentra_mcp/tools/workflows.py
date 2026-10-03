@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field
 
 from ..client import BentraClient
-from . import ToolSpec, destructive, read, uid, write
+from . import Org, ToolSpec, destructive, read, uid, write
 
 WorkflowId = Annotated[str, Field(description="Workflow UUID (the `id` from list_workflows).")]
 
@@ -25,16 +25,17 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def list_workflows(
         page: Annotated[int, Field(ge=1)] = 1,
         page_size: Annotated[int, Field(ge=1, le=100)] = 25,
+        org: Org = None,
     ) -> dict[str, Any]:
         """List workflows you can access, newest first. Paginated (`count`, `next`, `results`).
 
         workflow_type is `request` (people fill in a form; may need approval) or `job`
         (triggered manually, by API, or on a schedule)."""
-        return await client.get("workflows/", page=page, page_size=page_size)
+        return await client.get(org, "workflows/", page=page, page_size=page_size)
 
-    async def get_workflow(workflow_id: WorkflowId) -> dict[str, Any]:
+    async def get_workflow(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Get one workflow's metadata: name, slug, type, status, owner, tags."""
-        return await client.get(f"workflows/{uid(workflow_id, 'workflow_id')}/")
+        return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/")
 
     async def create_workflow(
         workspace: Annotated[str, Field(description="Slug of a workspace you belong to.")],
@@ -42,6 +43,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         workflow_type: Literal["request", "job"],
         description: str = "",
         tags: list[Tag] | None = None,
+        org: Org = None,
     ) -> dict[str, Any]:
         """Create a workflow whose files are stored in Bentra.
 
@@ -55,13 +57,13 @@ def build(client: BentraClient) -> list[ToolSpec]:
             "description": description,
             "tags": [t.model_dump() for t in tags or []],
         }
-        return await client.post("workflows/", body)
+        return await client.post(org, "workflows/", body)
 
-    async def get_workflow_settings(workflow_id: WorkflowId) -> dict[str, Any]:
+    async def get_workflow_settings(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Intake settings. Request workflows: web form / API intake, form visibility, approval
         (require_approvers, required_approvals), auto-deploy and notifications. Job workflows:
         manual trigger / API intake and schedule."""
-        return await client.get(f"workflows/{uid(workflow_id, 'workflow_id')}/settings/")
+        return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/settings/")
 
     async def update_workflow_settings(
         workflow_id: WorkflowId,
@@ -80,6 +82,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         notify_failure: bool | None = None,
         manual_trigger_enabled: bool | None = None,
         schedule: Schedule | None = None,
+        org: Org = None,
     ) -> dict[str, Any]:
         """Change only the settings you pass; everything else stays as is. Form, approval and
         notification settings apply to request workflows; manual_trigger_enabled and schedule
@@ -106,15 +109,17 @@ def build(client: BentraClient) -> list[ToolSpec]:
         }
         if schedule is not None:
             changes["schedule"] = schedule.model_dump()
-        return await client.patch(f"workflows/{uid(workflow_id, 'workflow_id')}/settings/", changes)
+        return await client.patch(
+            org, f"workflows/{uid(workflow_id, 'workflow_id')}/settings/", changes
+        )
 
     async def set_workflow_status(
-        workflow_id: WorkflowId, status: Literal["active", "paused", "archived"]
+        workflow_id: WorkflowId, status: Literal["active", "paused", "archived"], org: Org = None
     ) -> dict[str, Any]:
         """Pause, resume, or archive a workflow. Paused and archived workflows accept no new
         submissions or runs. Archiving needs delete permission."""
         return await client.post(
-            f"workflows/{uid(workflow_id, 'workflow_id')}/status/", {"status": status}
+            org, f"workflows/{uid(workflow_id, 'workflow_id')}/status/", {"status": status}
         )
 
     return [

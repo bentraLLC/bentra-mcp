@@ -2,10 +2,19 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import Field
+
+Org = Annotated[
+    str | None,
+    Field(
+        description="Organization slug to act in. Omit when you belong to one organization; "
+        "see list_organizations."
+    ),
+]
 
 
 @dataclass(frozen=True)

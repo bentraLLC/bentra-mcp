@@ -1,14 +1,17 @@
-"""Thin async client for Bentra's token API. Turns HTTP failures into ToolErrors whose messages
-tell the model (and the user) what went wrong. The token is never included in any message."""
+"""Thin async client for Bentra's token API. Resolves which organization a call targets, picks
+that org's token from the credentials, and turns HTTP failures into ToolErrors that tell the
+model (and the user) what went wrong. Tokens never appear in any message."""
 
 from typing import Any
 
 import httpx2
 from mcp.server.mcpserver.exceptions import ToolError
 
-from .config import Config
+from .auth import RateLimiter
+from .config import ORG_SLUG, Config
+from .credentials import Credentials
 
-USER_AGENT = "bentra-mcp/0.1.0"
+USER_AGENT = "bentra-mcp/0.2.0"
 
 
 def _detail(response: httpx2.Response) -> str:
@@ -29,7 +32,7 @@ def error_for(response: httpx2.Response) -> ToolError:
     if status == 401:
         return ToolError(
             "Bentra rejected the API token (invalid, expired, revoked, or for another org). "
-            "Create a new token in Bentra under Settings > API Access."
+            "Create a new token in Bentra under Settings > API Access, or sign in again."
         )
     if status == 403:
         return ToolError(
@@ -46,15 +49,19 @@ def error_for(response: httpx2.Response) -> ToolError:
 
 
 class BentraClient:
-    def __init__(self, config: Config, transport: httpx2.AsyncBaseTransport | None = None):
+    def __init__(
+        self,
+        config: Config,
+        credentials: Credentials,
+        transport: httpx2.AsyncBaseTransport | None = None,
+        limiter: RateLimiter | None = None,
+    ):
         self._config = config
+        self.credentials = credentials
+        self._limiter = limiter
         self._http = httpx2.AsyncClient(
-            base_url=config.api_base,
-            headers={
-                "Authorization": f"Bearer {config.token}",
-                "Accept": "application/json",
-                "User-Agent": USER_AGENT,
-            },
+            base_url=config.url,
+            headers={"Accept": "application/json", "User-Agent": USER_AGENT},
             timeout=config.timeout_seconds,
             transport=transport,
         )
@@ -62,18 +69,47 @@ class BentraClient:
     async def aclose(self) -> None:
         await self._http.aclose()
 
+    async def resolve_org(self, org: str | None) -> str:
+        """The org to act in: as given, else the default (stdio) or the user's only org."""
+        if org:
+            org = org.strip().lower()
+            if not ORG_SLUG.match(org):
+                raise ToolError(f"org must be an organization slug like 'acme', got {org!r}.")
+            return org
+        default = self.credentials.default_org()
+        if default:
+            return default
+        orgs = await self.credentials.organizations()
+        if len(orgs) == 1:
+            return orgs[0]["slug"]
+        if not orgs:
+            raise ToolError("You don't belong to any Bentra organization in this account.")
+        choices = ", ".join(f"{o['slug']} ({o['name']})" for o in orgs)
+        raise ToolError(f"You belong to several organizations; pass `org` as one of: {choices}.")
+
     async def request(
         self,
         method: str,
+        org: str | None,
         url: str,
         /,
         *,
         params: dict[str, Any] | None = None,
         json: dict[str, Any] | None = None,
     ) -> Any:
+        if self._limiter:
+            self._limiter.check(self.credentials.caller())
+        slug = await self.resolve_org(org)
+        token = await self.credentials.token_for(slug)
         clean_params = {k: v for k, v in (params or {}).items() if v is not None}
         try:
-            response = await self._http.request(method, url, params=clean_params, json=json)
+            response = await self._http.request(
+                method,
+                self._config.api_base(slug) + url,
+                params=clean_params,
+                json=json,
+                headers={"Authorization": f"Bearer {token}"},
+            )
         except httpx2.TimeoutException as exc:
             raise ToolError(f"Bentra at {self._config.url} did not respond in time.") from exc
         except httpx2.RequestError as exc:
@@ -84,17 +120,17 @@ class BentraClient:
             return {"success": True}
         return response.json()
 
-    async def get(self, url: str, /, **params: Any) -> Any:
-        return await self.request("GET", url, params=params)
+    async def get(self, org: str | None, url: str, /, **params: Any) -> Any:
+        return await self.request("GET", org, url, params=params)
 
-    async def post(self, path: str, body: dict[str, Any] | None = None) -> Any:
-        return await self.request("POST", path, json=body or {})
+    async def post(self, org: str | None, url: str, body: dict[str, Any] | None = None) -> Any:
+        return await self.request("POST", org, url, json=body or {})
 
-    async def put(self, path: str, body: dict[str, Any]) -> Any:
-        return await self.request("PUT", path, json=body)
+    async def put(self, org: str | None, url: str, body: dict[str, Any]) -> Any:
+        return await self.request("PUT", org, url, json=body)
 
-    async def patch(self, path: str, body: dict[str, Any]) -> Any:
-        return await self.request("PATCH", path, json=body)
+    async def patch(self, org: str | None, url: str, body: dict[str, Any]) -> Any:
+        return await self.request("PATCH", org, url, json=body)
 
-    async def delete(self, url: str, /, **params: Any) -> Any:
-        return await self.request("DELETE", url, params=params)
+    async def delete(self, org: str | None, url: str, /, **params: Any) -> Any:
+        return await self.request("DELETE", org, url, params=params)

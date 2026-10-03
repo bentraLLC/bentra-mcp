@@ -6,6 +6,7 @@ import pytest
 
 from bentra_mcp.client import BentraClient
 from bentra_mcp.config import Config
+from bentra_mcp.credentials import StaticCredentials
 from bentra_mcp.server import build_server
 
 TOKEN = "tok_super_secret_value"
@@ -41,7 +42,7 @@ class FakeBentra:
 
 @pytest.fixture
 def config():
-    return Config(url="https://bentra.test", org="acme", token=TOKEN)
+    return Config(url="https://bentra.test", transport="stdio", org="acme", token=TOKEN)
 
 
 @pytest.fixture
@@ -51,7 +52,9 @@ def bentra():
 
 @pytest.fixture
 def client(config, bentra):
-    return BentraClient(config, transport=httpx2.MockTransport(bentra.handler))
+    return BentraClient(
+        config, StaticCredentials(config), transport=httpx2.MockTransport(bentra.handler)
+    )
 
 
 @pytest.fixture

@@ -1,0 +1,127 @@
+"""Where the Bentra API token for a call comes from.
+
+- StaticCredentials (stdio): the personal API token from the environment, valid for one org.
+- ExchangedCredentials (http): the signed-in user's AuthKit access token is exchanged with
+  Bentra for a short-lived token per org. The access token itself is never sent to the API.
+"""
+
+import time
+from datetime import datetime
+from typing import Any, Protocol
+
+import httpx2
+from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.mcpserver.exceptions import ToolError
+
+from .config import Config
+
+REFRESH_MARGIN_SECONDS = 60
+ORGS_CACHE_SECONDS = 60
+NO_ACCESS = (
+    "Bentra refused access: you may not belong to that organization, or this agent session "
+    "was revoked in Settings > API Access. Sign in again or pick another organization."
+)
+
+
+class Credentials(Protocol):
+    async def token_for(self, org: str) -> str: ...
+
+    async def organizations(self) -> list[dict[str, str]]: ...
+
+    def default_org(self) -> str | None: ...
+
+    def caller(self) -> str: ...
+
+
+class StaticCredentials:
+    def __init__(self, config: Config):
+        self._org = config.org
+        self._token = config.token
+
+    async def token_for(self, org: str) -> str:
+        if org != self._org:
+            raise ToolError(
+                f"This server's API token only works for the '{self._org}' organization."
+            )
+        return self._token
+
+    async def organizations(self) -> list[dict[str, str]]:
+        return [{"slug": self._org, "name": self._org}]
+
+    def default_org(self) -> str | None:
+        return self._org
+
+    def caller(self) -> str:
+        return "local"
+
+
+class ExchangedCredentials:
+    def __init__(self, config: Config, transport: httpx2.AsyncBaseTransport | None = None):
+        self._http = httpx2.AsyncClient(
+            base_url=config.exchange_base,
+            headers={"Authorization": f"Bearer {config.service_token}"},
+            timeout=config.timeout_seconds,
+            transport=transport,
+        )
+        self._url = config.url
+        self._tokens: dict[tuple[str, str, str], tuple[str, float]] = {}
+        self._orgs: dict[tuple[str, str], tuple[list[dict[str, str]], float]] = {}
+
+    @staticmethod
+    def _access():
+        access = get_access_token()
+        if access is None:
+            raise ToolError("Not signed in. Reconnect the Bentra MCP server to sign in.")
+        claims = access.claims or {}
+        return access, (access.subject or "", str(claims.get("sid", "")))
+
+    async def _exchange(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            response = await self._http.post(path, json=body)
+        except httpx2.RequestError as exc:
+            raise ToolError(f"Could not reach Bentra at {self._url}.") from exc
+        if response.status_code == 403:
+            raise ToolError(NO_ACCESS)
+        if response.status_code == 429:
+            raise ToolError("Too many sign-in checks against Bentra; wait a minute.")
+        if response.status_code >= 400:
+            raise ToolError(f"Bentra sign-in exchange failed (HTTP {response.status_code}).")
+        return response.json()
+
+    async def token_for(self, org: str) -> str:
+        access, (sub, sid) = self._access()
+        key = (sub, sid, org)
+        cached = self._tokens.get(key)
+        now = time.time()
+        if cached and cached[1] - REFRESH_MARGIN_SECONDS > now:
+            return cached[0]
+        body = await self._exchange("token/", {"subject_token": access.token, "organization": org})
+        expires = _epoch(body.get("expires_at")) or now + REFRESH_MARGIN_SECONDS * 2
+        self._tokens[key] = (body["token"], expires)
+        return body["token"]
+
+    async def organizations(self) -> list[dict[str, str]]:
+        access, (sub, sid) = self._access()
+        cached = self._orgs.get((sub, sid))
+        now = time.time()
+        if cached and cached[1] > now:
+            return cached[0]
+        body = await self._exchange("organizations/", {"subject_token": access.token})
+        orgs = [{"slug": o["slug"], "name": o["name"]} for o in body.get("organizations", [])]
+        self._orgs[(sub, sid)] = (orgs, now + ORGS_CACHE_SECONDS)
+        return orgs
+
+    def default_org(self) -> str | None:
+        return None
+
+    def caller(self) -> str:
+        return self._access()[1][0]
+
+
+def _epoch(value: Any) -> float | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value).timestamp()
+    except ValueError:
+        return None

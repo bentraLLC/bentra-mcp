@@ -1,0 +1,212 @@
+"""Hosted mode: token exchange, org resolution, and OAuth over streamable HTTP."""
+
+from unittest.mock import patch
+
+import httpx2
+import pytest
+from mcp.server.mcpserver.exceptions import ToolError
+
+from bentra_mcp.auth import AuthKitTokenVerifier, RateLimiter
+from bentra_mcp.client import BentraClient
+from bentra_mcp.credentials import ExchangedCredentials
+from bentra_mcp.server import build_server, http_app
+
+from .hosted import HTTP_CONFIG, RESOURCE, FakeHostedBentra, FakeJwks, sign, signed_in
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def fake():
+    return FakeHostedBentra()
+
+
+@pytest.fixture
+def hosted_client(fake):
+    transport = httpx2.MockTransport(fake.handler)
+    return BentraClient(
+        HTTP_CONFIG, ExchangedCredentials(HTTP_CONFIG, transport=transport), transport=transport
+    )
+
+
+async def test_exchanges_the_users_token_and_never_forwards_it(hosted_client, fake):
+    with signed_in(token="authkit-access-token"):
+        await hosted_client.get("acme", "workflows/")
+    path, body = fake.exchanges[0]
+    assert path == "/api/v1/mcp/token/"
+    assert body == {"subject_token": "authkit-access-token", "organization": "acme"}
+    call = fake.api_calls[0]
+    assert call.url.path == "/orgs/acme/api/v1/workflows/"
+    assert call.headers["authorization"] == "Bearer delegated-acme-1"
+
+
+async def test_caches_delegated_tokens_per_user_session_and_org(hosted_client, fake):
+    with signed_in():
+        await hosted_client.get("acme", "workflows/")
+        await hosted_client.get("acme", "runs/")
+        await hosted_client.get("globex", "runs/")
+    with signed_in(subject="user_02"):
+        await hosted_client.get("acme", "runs/")
+    tokens = [c.headers["authorization"] for c in fake.api_calls]
+    assert tokens[0] == tokens[1]
+    assert len({*tokens}) == 3
+    assert len(fake.exchanges) == 3
+
+
+async def test_single_org_is_the_default(hosted_client, fake):
+    with signed_in():
+        await hosted_client.get(None, "workflows/")
+    assert fake.api_calls[0].url.path == "/orgs/acme/api/v1/workflows/"
+
+
+async def test_several_orgs_require_a_choice(hosted_client, fake):
+    fake.orgs = [{"slug": "acme", "name": "Acme"}, {"slug": "labs", "name": "Acme Labs"}]
+    with signed_in(), pytest.raises(ToolError, match=r"acme \(Acme\), labs \(Acme Labs\)"):
+        await hosted_client.get(None, "workflows/")
+    assert fake.api_calls == []
+
+
+async def test_refused_exchange_explains_why(hosted_client, fake):
+    fake.exchange_status = 403
+    with signed_in(), pytest.raises(ToolError, match="revoked"):
+        await hosted_client.get("acme", "workflows/")
+
+
+async def test_not_signed_in(hosted_client):
+    with pytest.raises(ToolError, match="Not signed in"):
+        await hosted_client.get("acme", "workflows/")
+
+
+async def test_rate_limit_per_user(fake):
+    transport = httpx2.MockTransport(fake.handler)
+    client = BentraClient(
+        HTTP_CONFIG,
+        ExchangedCredentials(HTTP_CONFIG, transport=transport),
+        transport=transport,
+        limiter=RateLimiter(per_minute=60, burst=2),
+    )
+    with signed_in():
+        await client.get("acme", "runs/")
+        await client.get("acme", "runs/")
+        with pytest.raises(ToolError, match="Too many requests"):
+            await client.get("acme", "runs/")
+    with signed_in(subject="user_02"):
+        await client.get("acme", "runs/")
+
+
+async def test_verifier_accepts_only_tokens_for_this_resource():
+    verifier = AuthKitTokenVerifier(HTTP_CONFIG)
+    with patch.object(AuthKitTokenVerifier, "_jwks", FakeJwks()):
+        access = await verifier.verify_token(sign())
+        assert access.subject == "user_01ABC"
+        assert access.resource == RESOURCE
+        assert access.claims["sid"] == "consent_01"
+        assert await verifier.verify_token(sign(aud="https://other.test/mcp")) is None
+        assert await verifier.verify_token(sign(iss="https://evil.test")) is None
+        assert await verifier.verify_token(sign(exp=1)) is None
+        assert await verifier.verify_token(sign(org_id=None)) is None
+        assert await verifier.verify_token("garbage") is None
+
+
+@pytest.fixture
+def asgi(fake):
+    transport = httpx2.MockTransport(fake.handler)
+    client = BentraClient(
+        HTTP_CONFIG, ExchangedCredentials(HTTP_CONFIG, transport=transport), transport=transport
+    )
+    app = http_app(HTTP_CONFIG, build_server(HTTP_CONFIG, client))
+    return app
+
+
+class _Session:
+    """Runs the app's lifespan once and posts JSON-RPC requests to /mcp."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __aenter__(self):
+        self._lifespan = self.app.router.lifespan_context(self.app)
+        await self._lifespan.__aenter__()
+        self.http = httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=self.app), base_url="https://mcp.bentra.test"
+        )
+        return self
+
+    async def __aexit__(self, *exc):
+        await self.http.aclose()
+        await self._lifespan.__aexit__(*exc)
+
+    async def post(self, body, token=None):
+        headers = {
+            "accept": "application/json, text/event-stream",
+            "content-type": "application/json",
+            "mcp-protocol-version": "2025-06-18",
+        }
+        if token:
+            headers["authorization"] = f"Bearer {token}"
+        return await self.http.post("/mcp", json=body, headers=headers)
+
+
+async def _mcp(app, body, token=None):
+    async with _Session(app) as session:
+        return await session.post(body, token)
+
+
+LIST_TOOLS = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+
+
+async def test_http_requires_sign_in_and_points_to_metadata(asgi):
+    response = await _mcp(asgi, LIST_TOOLS)
+    assert response.status_code == 401
+    challenge = response.headers["www-authenticate"]
+    assert "resource_metadata=" in challenge
+    assert "/.well-known/oauth-protected-resource/mcp" in challenge
+
+
+async def test_protected_resource_metadata(asgi):
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=asgi), base_url="https://mcp.bentra.test"
+    ) as http:
+        response = await http.get("/.well-known/oauth-protected-resource/mcp")
+    assert response.status_code == 200
+    meta = response.json()
+    assert meta["resource"] == RESOURCE
+    assert meta["authorization_servers"] == ["https://auth.bentra.test/"] or meta[
+        "authorization_servers"
+    ] == ["https://auth.bentra.test"]
+
+
+async def test_http_signed_in_user_can_call_tools(asgi, fake):
+    with patch.object(AuthKitTokenVerifier, "_jwks", FakeJwks()):
+        async with _Session(asgi) as session:
+            listed = await session.post(LIST_TOOLS, token=sign())
+            assert listed.status_code == 200, listed.text
+            names = {t["name"] for t in listed.json()["result"]["tools"]}
+            assert {"list_organizations", "create_workflow"} <= names
+
+            call = {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "list_workflows", "arguments": {}},
+            }
+            called = await session.post(call, token=sign())
+    assert called.status_code == 200, called.text
+    assert called.json()["result"]["isError"] is False
+    assert fake.api_calls[0].url.path == "/orgs/acme/api/v1/workflows/"
+
+
+async def test_http_rejects_unknown_host(asgi):
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=asgi), base_url="https://evil.test"
+    ) as http:
+        response = await http.post("/mcp", json=LIST_TOOLS)
+    assert response.status_code in (400, 401, 421)
+
+
+async def test_healthz(asgi):
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=asgi), base_url="https://mcp.bentra.test"
+    ) as http:
+        response = await http.get("/healthz")
+    assert response.json()["status"] == "ok"
