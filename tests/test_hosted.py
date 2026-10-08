@@ -12,7 +12,7 @@ from bentra_mcp.client import BentraClient
 from bentra_mcp.credentials import ExchangedCredentials
 from bentra_mcp.server import build_server, http_app
 
-from .hosted import HTTP_CONFIG, RESOURCE, FakeHostedBentra, FakeJwks, sign, signed_in
+from .hosted import GRANT_ID, HTTP_CONFIG, RESOURCE, FakeHostedBentra, FakeJwks, sign, signed_in
 
 pytestmark = pytest.mark.anyio
 
@@ -99,13 +99,14 @@ async def test_verifier_accepts_only_tokens_for_this_resource():
     verifier = AuthKitTokenVerifier(HTTP_CONFIG)
     with patch.object(AuthKitTokenVerifier, "_jwks", FakeJwks()):
         access = await verifier.verify_token(sign())
-        assert access.subject == "user_01ABC"
+        assert access.subject == GRANT_ID
         assert access.resource == RESOURCE
-        assert access.claims["sid"] == "consent_01"
         assert await verifier.verify_token(sign(aud="https://other.test/mcp")) is None
         assert await verifier.verify_token(sign(iss="https://evil.test")) is None
         assert await verifier.verify_token(sign(exp=1)) is None
-        assert await verifier.verify_token(sign(org_id=None)) is None
+        assert await verifier.verify_token(sign(sub=None)) is None
+        # Standalone Connect tokens carry no org; the grant (sub) names the account.
+        assert (await verifier.verify_token(sign(org_id=None))).subject == GRANT_ID
         assert await verifier.verify_token("garbage") is None
 
 

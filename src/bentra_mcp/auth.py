@@ -37,7 +37,7 @@ class AuthKitTokenVerifier:
             audience=self._audience,
             issuer=self._issuer,
             leeway=LEEWAY_SECONDS,
-            options={"require": ["iss", "aud", "sub", "exp", "org_id"]},
+            options={"require": ["iss", "aud", "sub", "exp"]},
         )
 
     async def verify_token(self, token: str) -> AccessToken | None:
@@ -53,8 +53,8 @@ class AuthKitTokenVerifier:
             scopes=scope.split() if isinstance(scope, str) else [],
             expires_at=int(payload["exp"]),
             resource=self._audience,
+            # Bentra's MCP Login URI sets this to the user's McpGrant id (one per connection).
             subject=str(payload["sub"]),
-            claims={"org_id": payload.get("org_id"), "sid": payload.get("sid", "")},
         )
 
 

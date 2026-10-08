@@ -65,16 +65,16 @@ class ExchangedCredentials:
             transport=transport,
         )
         self._url = config.url
-        self._tokens: dict[tuple[str, str, str], tuple[str, float]] = {}
-        self._orgs: dict[tuple[str, str], tuple[list[dict[str, str]], float]] = {}
+        # Keyed by the token subject: Bentra's McpGrant id, one per approved connection.
+        self._tokens: dict[tuple[str, str], tuple[str, float]] = {}
+        self._orgs: dict[str, tuple[list[dict[str, str]], float]] = {}
 
     @staticmethod
     def _access():
         access = get_access_token()
         if access is None:
             raise ToolError("Not signed in. Reconnect the Bentra MCP server to sign in.")
-        claims = access.claims or {}
-        return access, (access.subject or "", str(claims.get("sid", "")))
+        return access, access.subject or ""
 
     async def _exchange(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -90,8 +90,8 @@ class ExchangedCredentials:
         return response.json()
 
     async def token_for(self, org: str) -> str:
-        access, (sub, sid) = self._access()
-        key = (sub, sid, org)
+        access, sub = self._access()
+        key = (sub, org)
         cached = self._tokens.get(key)
         now = time.time()
         if cached and cached[1] - REFRESH_MARGIN_SECONDS > now:
@@ -102,21 +102,21 @@ class ExchangedCredentials:
         return body["token"]
 
     async def organizations(self) -> list[dict[str, str]]:
-        access, (sub, sid) = self._access()
-        cached = self._orgs.get((sub, sid))
+        access, sub = self._access()
+        cached = self._orgs.get(sub)
         now = time.time()
         if cached and cached[1] > now:
             return cached[0]
         body = await self._exchange("organizations/", {"subject_token": access.token})
         orgs = [{"slug": o["slug"], "name": o["name"]} for o in body.get("organizations", [])]
-        _store(self._orgs, (sub, sid), (orgs, now + ORGS_CACHE_SECONDS), now)
+        _store(self._orgs, sub, (orgs, now + ORGS_CACHE_SECONDS), now)
         return orgs
 
     def default_org(self) -> str | None:
         return None
 
     def caller(self) -> str:
-        return self._access()[1][0]
+        return self._access()[1]
 
 
 def _store(cache: dict, key: Any, entry: tuple[Any, float], now: float) -> None:

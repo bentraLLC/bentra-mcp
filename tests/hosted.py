@@ -30,14 +30,17 @@ HTTP_CONFIG = Config(
 )
 
 
+# Bentra's MCP Login URI sends AuthKit an McpGrant id as the user id; it comes back as `sub`.
+GRANT_ID = "4e96e993-aaaf-4073-92ab-e26761b5f72b"
+
+
 def sign(private_key=PRIVATE_KEY, **overrides) -> str:
     now = int(time.time())
     claims = {
         "iss": f"https://{AUTHKIT}",
         "aud": RESOURCE,
-        "sub": "user_01ABC",
-        "org_id": "org_01XYZ",
-        "sid": "consent_01",
+        "sub": GRANT_ID,
+        "sid": "app_consent_01",
         "client_id": "client_claude",
         "iat": now,
         "exp": now + 300,
@@ -56,10 +59,8 @@ class FakeJwks:
 
 
 @contextmanager
-def signed_in(subject="user_01ABC", sid="consent_01", token="authkit-access-token"):
-    access = AccessToken(
-        token=token, client_id="client_claude", scopes=[], subject=subject, claims={"sid": sid}
-    )
+def signed_in(subject=GRANT_ID, token="authkit-access-token"):
+    access = AccessToken(token=token, client_id="client_claude", scopes=[], subject=subject)
     reset = auth_context_var.set(AuthenticatedUser(access))
     try:
         yield access
