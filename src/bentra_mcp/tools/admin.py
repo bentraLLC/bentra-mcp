@@ -1,0 +1,315 @@
+"""Organization administration: the organization's details and request-portal branding,
+members and invitations, workspaces and their members, and groups. Everything needs the
+matching admin permission in Bentra; people are named by username or email."""
+
+import base64
+import binascii
+from typing import Annotated, Any, Literal
+
+from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import Field
+
+from ..client import BentraClient
+from . import Org, ToolSpec, destructive, read, uid, write
+
+MAX_LOGO_BYTES = 256 * 1024
+LOGO_TYPES = {"png": "image/png", "jpeg": "image/jpeg", "jpg": "image/jpeg", "webp": "image/webp"}
+
+OrgRole = Literal["owner", "admin", "member", "requester"]
+WorkspaceRole = Literal["owner", "admin", "member"]
+User = Annotated[str, Field(description="Username or email of an organization member.")]
+Workspace = Annotated[str, Field(description="Workspace slug (list_workspaces).")]
+GroupId = Annotated[str, Field(description="Group UUID (list_groups).")]
+MemberId = Annotated[str, Field(description="Membership `id` from list_members.")]
+
+
+def build(client: BentraClient) -> list[ToolSpec]:
+    # Organization and portal branding ---------------------------------------------------
+
+    async def get_organization(org: Org = None) -> dict[str, Any]:
+        """The organization's name, slug, description and your role in it."""
+        return await client.get(org, "organization/")
+
+    async def update_organization(description: str, org: Org = None) -> dict[str, Any]:
+        """Change the organization's description. The name and slug can't be changed here."""
+        return await client.patch(org, "organization/", {"description": description})
+
+    async def get_portal_branding(org: Org = None) -> dict[str, Any]:
+        """The request portal's name, welcome message, accent colour and logo URL."""
+        return await client.get(org, "branding/")
+
+    async def update_portal_branding(
+        portal_name: Annotated[str | None, Field(max_length=100)] = None,
+        welcome_message: Annotated[str | None, Field(max_length=1000)] = None,
+        accent_color: Annotated[
+            str | None, Field(description="Hex colour like #1f6feb; empty to reset.")
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Brand the request portal requesters see. Only what you pass changes; an empty
+        string resets that field."""
+        body = {
+            k: v
+            for k, v in {
+                "portal_name": portal_name,
+                "welcome_message": welcome_message,
+                "accent_color": accent_color,
+            }.items()
+            if v is not None
+        }
+        if not body:
+            raise ToolError("Pass at least one of portal_name, welcome_message, accent_color.")
+        return await client.patch(org, "branding/", body)
+
+    async def upload_portal_logo(
+        image_base64: Annotated[str, Field(description="The image file's bytes, base64-encoded.")],
+        image_format: Literal["png", "jpeg", "jpg", "webp"],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Set the request portal's logo: a PNG, JPEG or WebP image up to 256 KB (SVG isn't
+        accepted). Read the file and pass its bytes base64-encoded."""
+        try:
+            data = base64.b64decode(image_base64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ToolError("image_base64 isn't valid base64.") from exc
+        if not data:
+            raise ToolError("The image is empty.")
+        if len(data) > MAX_LOGO_BYTES:
+            raise ToolError("The logo must be at most 256 KB.")
+        content_type = LOGO_TYPES[image_format]
+        return await client.upload(
+            org, "branding/logo/", "logo", (f"logo.{image_format}", data, content_type)
+        )
+
+    async def remove_portal_logo(org: Org = None) -> dict[str, Any]:
+        """Remove the request portal's logo."""
+        return await client.delete(org, "branding/logo/")
+
+    # Members and invitations -----------------------------------------------------------
+
+    async def list_members(
+        query: Annotated[str, Field(description="Match username or email.")] = "",
+        role: OrgRole | None = None,
+        page: Annotated[int, Field(ge=1)] = 1,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Members of the organization with their role: owner, admin, member, or requester
+        (portal only: submits and follows requests, no workspace access)."""
+        return await client.get(org, "members/", q=query or None, role=role, page=page)
+
+    async def change_member_role(
+        member_id: MemberId, role: OrgRole, org: Org = None
+    ) -> dict[str, Any]:
+        """Change a member's organization role. Only owners can grant or change the owner
+        role. Making someone a requester removes them from every workspace and revokes their
+        API tokens."""
+        return await client.patch(org, f"members/{uid(member_id, 'member_id')}/", {"role": role})
+
+    async def remove_member(member_id: MemberId, org: Org = None) -> dict[str, Any]:
+        """Remove someone from the organization: their workspaces, groups and roles go, and
+        their API tokens for it are revoked."""
+        return await client.delete(org, f"members/{uid(member_id, 'member_id')}/")
+
+    async def list_invitations(org: Org = None) -> dict[str, Any]:
+        """Pending invitations to the organization that have not expired."""
+        return await client.get(org, "invitations/", page_size=100)
+
+    async def invite_member(
+        email: str, role: OrgRole = "member", org: Org = None
+    ) -> dict[str, Any]:
+        """Invite someone by email; Bentra sends the invitation (valid 7 days). Use role
+        `requester` for people who only use the request portal."""
+        return await client.post(org, "invitations/", {"email": email, "role": role})
+
+    async def revoke_invitation(
+        invitation_id: Annotated[str, Field(description="`id` from list_invitations.")],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Revoke a pending invitation."""
+        return await client.delete(org, f"invitations/{uid(invitation_id, 'invitation_id')}/")
+
+    # Workspaces -------------------------------------------------------------------------
+
+    async def create_workspace(
+        name: Annotated[str, Field(min_length=1, max_length=255)],
+        description: str = "",
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Create a workspace; you join it as owner. Its slug comes from the name."""
+        return await client.post(org, "workspaces/", {"name": name, "description": description})
+
+    async def update_workspace(
+        workspace: Workspace,
+        name: Annotated[
+            str | None, Field(description="New name. Changes the slug and its URLs.")
+        ] = None,
+        description: str | None = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Rename a workspace or change its description."""
+        body = {
+            k: v for k, v in {"name": name, "description": description}.items() if v is not None
+        }
+        if not body:
+            raise ToolError("Pass a name or a description.")
+        return await client.patch(org, f"workspaces/{workspace}/", body)
+
+    async def delete_workspace(workspace: Workspace, org: Org = None) -> dict[str, Any]:
+        """Delete an empty workspace. One that still has workflows, runs, requests, variable
+        collections or runner pools is refused; the default workspace can't be deleted."""
+        return await client.delete(org, f"workspaces/{workspace}/")
+
+    async def list_workspace_members(workspace: Workspace, org: Org = None) -> dict[str, Any]:
+        """Members of a workspace and their workspace role."""
+        return await client.get(org, f"workspaces/{workspace}/members/")
+
+    async def add_workspace_member(
+        workspace: Workspace,
+        user: Annotated[str | None, Field(description="Username or email to add.")] = None,
+        group: Annotated[
+            str | None, Field(description="Or a group name: adds each of its members.")
+        ] = None,
+        role: WorkspaceRole = "member",
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Add a member (or every member of a group) to a workspace. Requesters can't join
+        workspaces."""
+        if bool(user) == bool(group):
+            raise ToolError("Pass exactly one of user or group.")
+        body = {"user": user} if user else {"group": group}
+        return await client.post(org, f"workspaces/{workspace}/members/", {**body, "role": role})
+
+    async def change_workspace_member_role(
+        workspace: Workspace,
+        workspace_member_id: Annotated[str, Field(description="`id` from list_workspace_members.")],
+        role: WorkspaceRole,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Change someone's role in a workspace."""
+        return await client.patch(
+            org,
+            f"workspaces/{workspace}/members/{uid(workspace_member_id, 'workspace_member_id')}/",
+            {"role": role},
+        )
+
+    async def remove_workspace_member(
+        workspace: Workspace,
+        workspace_member_id: Annotated[str, Field(description="`id` from list_workspace_members.")],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Remove someone from a workspace (they stay in the organization)."""
+        return await client.delete(
+            org,
+            f"workspaces/{workspace}/members/{uid(workspace_member_id, 'workspace_member_id')}/",
+        )
+
+    # Groups -----------------------------------------------------------------------------
+
+    async def list_groups(page: Annotated[int, Field(ge=1)] = 1, org: Org = None) -> dict[str, Any]:
+        """Groups of organization members. Groups can approve requests, hold workflow roles
+        and be given access to workspaces."""
+        return await client.get(org, "groups/", page=page)
+
+    async def get_group(group_id: GroupId, org: Org = None) -> dict[str, Any]:
+        """A group's owners, members and workspace access."""
+        return await client.get(org, f"groups/{uid(group_id, 'group_id')}/")
+
+    async def create_group(
+        name: Annotated[str, Field(min_length=1, max_length=255)],
+        description: str = "",
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Create a group; you become its owner."""
+        return await client.post(org, "groups/", {"name": name, "description": description})
+
+    async def update_group(
+        group_id: GroupId,
+        name: str | None = None,
+        description: str | None = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Rename a group or change its description."""
+        body = {
+            k: v for k, v in {"name": name, "description": description}.items() if v is not None
+        }
+        if not body:
+            raise ToolError("Pass a name or a description.")
+        return await client.patch(org, f"groups/{uid(group_id, 'group_id')}/", body)
+
+    async def delete_group(group_id: GroupId, org: Org = None) -> dict[str, Any]:
+        """Delete a group. Approver and workflow-role grants made to it go too."""
+        return await client.delete(org, f"groups/{uid(group_id, 'group_id')}/")
+
+    async def add_group_member(group_id: GroupId, user: User, org: Org = None) -> dict[str, Any]:
+        """Add someone to a group."""
+        return await client.post(
+            org, f"groups/{uid(group_id, 'group_id')}/members/", {"user": user}
+        )
+
+    async def remove_group_member(group_id: GroupId, user: User, org: Org = None) -> dict[str, Any]:
+        """Take someone out of a group."""
+        return await client.post(
+            org, f"groups/{uid(group_id, 'group_id')}/members/remove/", {"user": user}
+        )
+
+    async def add_group_owner(group_id: GroupId, user: User, org: Org = None) -> dict[str, Any]:
+        """Make someone an owner of a group: they can manage its members."""
+        return await client.post(org, f"groups/{uid(group_id, 'group_id')}/owners/", {"user": user})
+
+    async def remove_group_owner(group_id: GroupId, user: User, org: Org = None) -> dict[str, Any]:
+        """Remove a group owner. A group keeps at least one owner."""
+        return await client.post(
+            org, f"groups/{uid(group_id, 'group_id')}/owners/remove/", {"user": user}
+        )
+
+    async def grant_group_workspace_access(
+        group_id: GroupId, workspace: Workspace, role: WorkspaceRole = "member", org: Org = None
+    ) -> dict[str, Any]:
+        """Give a group's members access to a workspace with a role (or change the role).
+        Needs organization admin rights."""
+        return await client.post(
+            org,
+            f"groups/{uid(group_id, 'group_id')}/workspaces/",
+            {"workspace": workspace, "role": role},
+        )
+
+    async def revoke_group_workspace_access(
+        group_id: GroupId, workspace: Workspace, org: Org = None
+    ) -> dict[str, Any]:
+        """Take a group's access to a workspace away."""
+        return await client.post(
+            org, f"groups/{uid(group_id, 'group_id')}/workspaces/remove/", {"workspace": workspace}
+        )
+
+    return [
+        read(get_organization),
+        write(update_organization, idempotent=True),
+        read(get_portal_branding),
+        write(update_portal_branding, idempotent=True),
+        write(upload_portal_logo, idempotent=True),
+        destructive(remove_portal_logo, idempotent=True),
+        read(list_members),
+        destructive(change_member_role, idempotent=True),
+        destructive(remove_member),
+        read(list_invitations),
+        write(invite_member),
+        destructive(revoke_invitation, idempotent=True),
+        write(create_workspace),
+        write(update_workspace, idempotent=True),
+        destructive(delete_workspace),
+        read(list_workspace_members),
+        write(add_workspace_member),
+        write(change_workspace_member_role, idempotent=True),
+        destructive(remove_workspace_member, idempotent=True),
+        read(list_groups),
+        read(get_group),
+        write(create_group),
+        write(update_group, idempotent=True),
+        destructive(delete_group),
+        write(add_group_member, idempotent=True),
+        destructive(remove_group_member, idempotent=True),
+        write(add_group_owner, idempotent=True),
+        destructive(remove_group_owner, idempotent=True),
+        write(grant_group_workspace_access, idempotent=True),
+        destructive(revoke_group_workspace_access, idempotent=True),
+    ]

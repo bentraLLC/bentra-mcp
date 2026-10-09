@@ -27,21 +27,30 @@ operating the hosted server.
 
 ## Local: 1. Create an API token
 
-In Bentra, open **Settings > API Access** and generate a token with the scopes for what you want
-the agent to do:
+In Bentra, open **Settings > API Access** and generate a personal token. It carries your
+permissions (it can do what you can do in Bentra), so treat it like a password. For a read-only
+assistant, set `BENTRA_READ_ONLY=true`.
+
+Hosted sign-ins get a short-lived token with these scopes (everything except skipping approval);
+each tool needs the scope of the endpoint it calls:
 
 | Scope | Lets the agent |
 |---|---|
-| `read:workflows` | List workflows, read files, settings, versions, the form schema |
-| `edit:workflows` | Create local workflows, edit files, publish versions, change settings/status |
+| `read:org` | Workspaces, members, groups, VCS connectors (their repositories, branches and tags), runner pools, portal branding |
+| `manage:org` | Change the organization's description and request-portal branding (name, colour, logo) |
+| `manage:workspaces` | Create, rename and delete workspaces |
+| `manage:members` | Invite and remove members, change roles, workspace members, groups |
+| `read:workflows` | List workflows, read files, settings, versions, approvers, form sharing, the form schema |
+| `edit:workflows` | Create workflows (local or repo-backed), change details, settings and status, edit files, publish versions |
+| `manage:workflow_access` | Change approvers, workflow roles and which workspaces see a form |
 | `read:variables` / `edit:variables` | Read / manage variable collections and workflow variables |
-| `read:requests` | List and read form submissions |
-| `submit:workflow_requests` | Submit forms and cancel your own requests |
+| `read:requests` | List and read form submissions, their history and comments |
+| `comment:requests` | Comment on requests |
+| `submit:workflow_requests` | Submit forms, update and cancel your own requests |
 | `approve:workflow_requests` | Approve, reject, or request changes (as a designated approver) |
-| `read:runs` / `manage:runs` | Follow runs / re-run and cancel them |
+| `read:runs` / `manage:runs` | Follow runs and read their logs / re-run and cancel them |
 | `trigger:workflow_runs` | Start job workflows |
-
-For a read-only assistant, give only the `read:*` scopes and set `BENTRA_READ_ONLY=true`.
+| `manage:data_sharing` | Promote or freeze job datasets, change data sharing and read grants |
 
 ## Local: 2. Add it to your agent
 
@@ -52,7 +61,7 @@ Settings come from environment variables:
 | `BENTRA_URL` | yes | e.g. `https://app.bentra.io` |
 | `BENTRA_ORG` | yes | Your organization's slug (from `/orgs/<slug>/` in Bentra URLs) |
 | `BENTRA_API_TOKEN` | yes | The token from step 1 |
-| `BENTRA_TOOLSETS` | no | Comma list of `workflows,files,variables,requests,runs` (default: all) |
+| `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin` (default: all) |
 | `BENTRA_READ_ONLY` | no | `true` to expose only read tools |
 
 **Claude Code**
@@ -88,14 +97,26 @@ permissions.
 
 - **Every tool takes an optional `org`** (organization slug). `list_organizations` shows the
   choices; with one organization (or a local token) you never need it.
-- **Tools (38 + `list_organizations`)** in five toolsets: `workflows`, `files` (local workflow files and versions),
-  `variables`, `requests` (submit, follow, approve/reject), `runs`. Read tools are marked
-  read-only; deletes, overwrites, publishing, archiving and approvals are marked destructive.
-- **Resource** `bentra://schemas/form`: the JSON schema `.bento/form/form.yml` must satisfy.
-- **Prompt** `create_request_workflow`: walks the agent through gathering requirements and
-  building a form-driven workflow, confirming each step with you.
+- **Toolsets**: `org` (workspaces, connectors, repositories, branches/tags, runner pools),
+  `workflows` (create local or repo-backed, details, settings, schedule, portal listing,
+  status), `access` (approvers, workflow roles, form sharing), `files` (local workflow files,
+  versions, pinning a version), `variables`, `requests` (submit, follow, comment, update,
+  approve/reject), `runs` (including logs), `datasets` (job datasets: promote, freeze, data
+  sharing and read grants), `admin` (organization, portal branding and logo,
+  members, invitations, workspaces, groups). Read tools are marked read-only; deletes,
+  overwrites, publishing, archiving, removals and approvals are marked destructive.
+- **Resources**: `bentra://schemas/form`, the JSON schema `.bento/form/form.yml` must satisfy;
+  task guides `bentra://guides/create-workflow` (repo or Bentra-stored, version pinning,
+  approvers, schedule, portal listing), `bentra://guides/requests` (lifecycle, approvals,
+  comments, debugging runs), `bentra://guides/set-up-portal` and
+  `bentra://guides/administration`.
+- **Prompts**: `set_up_workflow` gathers requirements and creates and configures a workflow or
+  job; `create_request_workflow` builds a form-driven workflow stored in Bentra. Both confirm
+  each step with you.
 
 Secret variable values are write-only in Bentra, so the agent can never read them back.
+Connectors, runner tokens, API tokens and SSO hold secrets too: they're set up in Bentra's
+Settings pages, and the agent can only list connectors and runner pools.
 
 ## Operating the hosted server
 

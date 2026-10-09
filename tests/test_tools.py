@@ -1,5 +1,7 @@
 """Each tool calls the right Bentra endpoint with the right body."""
 
+import base64
+
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -10,6 +12,10 @@ COL = "22222222-2222-2222-2222-222222222222"
 VAR = "33333333-3333-3333-3333-333333333333"
 REQ = "44444444-4444-4444-4444-444444444444"
 RUN = "55555555-5555-5555-5555-555555555555"
+CON = "66666666-6666-6666-6666-666666666666"
+ITEM = "77777777-7777-7777-7777-777777777777"
+POOL = "88888888-8888-8888-8888-888888888888"
+GRP = "99999999-9999-9999-9999-999999999999"
 API = "/orgs/acme/api/v1/"
 
 CASES = [
@@ -59,6 +65,15 @@ CASES = [
         {},
         {"status": "paused"},
     ),
+    ("get_form", {"workflow_id": WF}, "GET", f"workflows/{WF}/form/", {}, None),
+    (
+        "update_form",
+        {"workflow_id": WF, "yaml": "name: x", "branch_name": "bentra/form"},
+        "PUT",
+        f"workflows/{WF}/form/",
+        {},
+        {"yaml": "name: x", "acknowledge_invalid": False, "branch_name": "bentra/form"},
+    ),
     ("list_files", {"workflow_id": WF}, "GET", f"workflows/{WF}/files/", {}, None),
     (
         "read_file",
@@ -99,6 +114,14 @@ CASES = [
         f"workflows/{WF}/versions/",
         {},
         {"label": "v2"},
+    ),
+    (
+        "activate_version",
+        {"workflow_id": WF, "version_id": ITEM},
+        "POST",
+        f"workflows/{WF}/versions/{ITEM}/activate/",
+        {},
+        {},
     ),
     (
         "list_variable_collections",
@@ -172,6 +195,32 @@ CASES = [
         {"status": "pending", "workflow": WF, "page": "1"},
         None,
     ),
+    (
+        "list_requests",
+        {"awaiting_me": True},
+        "GET",
+        "requests/",
+        {"awaiting": "me", "page": "1"},
+        None,
+    ),
+    ("get_request_activity", {"request_id": REQ}, "GET", f"requests/{REQ}/activity/", {}, None),
+    ("list_request_comments", {"request_id": REQ}, "GET", f"requests/{REQ}/comments/", {}, None),
+    (
+        "add_request_comment",
+        {"request_id": REQ, "content": "Need it by Friday"},
+        "POST",
+        f"requests/{REQ}/comments/",
+        {},
+        {"content": "Need it by Friday"},
+    ),
+    (
+        "update_request",
+        {"request_id": REQ, "form_data": {"bucket": "logs-eu"}},
+        "PATCH",
+        f"requests/{REQ}/",
+        {},
+        {"form_data": {"bucket": "logs-eu"}},
+    ),
     ("approve_request", {"request_id": REQ}, "POST", f"requests/{REQ}/approve/", {}, {"notes": ""}),
     (
         "reject_request",
@@ -199,7 +248,344 @@ CASES = [
     ),
     ("list_runs", {"workflow_id": WF}, "GET", f"workflows/{WF}/runs/", {"page": "1"}, None),
     ("list_runs", {}, "GET", "runs/", {"page": "1"}, None),
+    (
+        "get_run_logs",
+        {"run_id": RUN, "step": 0, "after": 499},
+        "GET",
+        f"runs/{RUN}/logs/",
+        {"step": "0", "after": "499"},
+        None,
+    ),
     ("cancel_run", {"run_id": RUN}, "POST", f"runs/{RUN}/cancel/", {}, {}),
+    ("list_workspaces", {}, "GET", "workspaces/", {"page_size": "100"}, None),
+    ("list_connectors", {}, "GET", "connectors/", {"page_size": "100"}, None),
+    (
+        "list_repositories",
+        {"connector_id": CON, "query": "infra"},
+        "GET",
+        f"connectors/{CON}/repositories/",
+        {"q": "infra", "page": "1", "per_page": "20"},
+        None,
+    ),
+    (
+        "list_repository_refs",
+        {"connector_id": CON, "repository": "acme/infra"},
+        "GET",
+        f"connectors/{CON}/refs/",
+        {"repo": "acme/infra"},
+        None,
+    ),
+    ("list_runner_pools", {}, "GET", "runner-pools/", {"page_size": "100"}, None),
+    (
+        "create_workflow",
+        {
+            "workspace": "default",
+            "name": "Bucket",
+            "workflow_type": "job",
+            "repository": "acme/infra",
+            "connector_id": CON,
+            "tag": "v1.2.0",
+        },
+        "POST",
+        "workflows/",
+        {},
+        {
+            "workspace": "default",
+            "name": "Bucket",
+            "workflow_type": "job",
+            "description": "",
+            "tags": [],
+            "source": {
+                "type": "vcs",
+                "connector_id": CON,
+                "repository": "acme/infra",
+                "tag": "v1.2.0",
+            },
+        },
+    ),
+    (
+        "update_workflow",
+        {"workflow_id": WF, "name": "Bucket v2", "runner_pool_id": POOL, "branch": "release"},
+        "PATCH",
+        f"workflows/{WF}/",
+        {},
+        {"name": "Bucket v2", "runner_pool_id": POOL, "source": {"branch": "release"}},
+    ),
+    (
+        "update_workflow",
+        {"workflow_id": WF, "use_default_runner_pool": True, "tags": []},
+        "PATCH",
+        f"workflows/{WF}/",
+        {},
+        {"tags": [], "runner_pool_id": None},
+    ),
+    (
+        "update_workflow_settings",
+        {"workflow_id": WF, "portal_enabled": True, "category": "Infra"},
+        "PATCH",
+        f"workflows/{WF}/settings/",
+        {},
+        {"portal_enabled": True, "category": "Infra"},
+    ),
+    ("list_approvers", {"workflow_id": WF}, "GET", f"workflows/{WF}/approvers/", {}, None),
+    (
+        "add_approver",
+        {"workflow_id": WF, "user": "alice@acme.com"},
+        "POST",
+        f"workflows/{WF}/approvers/",
+        {},
+        {"user": "alice@acme.com", "is_required": True},
+    ),
+    (
+        "add_approver",
+        {"workflow_id": WF, "group": "Platform", "is_required": False},
+        "POST",
+        f"workflows/{WF}/approvers/",
+        {},
+        {"group": "Platform", "is_required": False},
+    ),
+    (
+        "update_approver",
+        {"workflow_id": WF, "approver_id": ITEM, "is_required": False},
+        "PATCH",
+        f"workflows/{WF}/approvers/{ITEM}/",
+        {},
+        {"is_required": False},
+    ),
+    (
+        "remove_approver",
+        {"workflow_id": WF, "approver_id": ITEM},
+        "DELETE",
+        f"workflows/{WF}/approvers/{ITEM}/",
+        {},
+        None,
+    ),
+    (
+        "list_workflow_permissions",
+        {"workflow_id": WF},
+        "GET",
+        f"workflows/{WF}/permissions/",
+        {},
+        None,
+    ),
+    (
+        "grant_workflow_role",
+        {"workflow_id": WF, "group": "Platform", "role": "writer"},
+        "POST",
+        f"workflows/{WF}/permissions/",
+        {},
+        {"group": "Platform", "role": "writer"},
+    ),
+    (
+        "change_workflow_role",
+        {"workflow_id": WF, "permission_id": ITEM, "role": "admin"},
+        "PATCH",
+        f"workflows/{WF}/permissions/{ITEM}/",
+        {},
+        {"role": "admin"},
+    ),
+    (
+        "revoke_workflow_role",
+        {"workflow_id": WF, "permission_id": ITEM},
+        "DELETE",
+        f"workflows/{WF}/permissions/{ITEM}/",
+        {},
+        None,
+    ),
+    (
+        "get_form_visibility",
+        {"workflow_id": WF},
+        "GET",
+        f"workflows/{WF}/form-visibility/",
+        {},
+        None,
+    ),
+    (
+        "share_form_with_workspace",
+        {"workflow_id": WF, "workspace": "data"},
+        "POST",
+        f"workflows/{WF}/form-visibility/",
+        {},
+        {"workspace": "data", "permission": "viewer"},
+    ),
+    (
+        "unshare_form_with_workspace",
+        {"workflow_id": WF, "entry_id": ITEM},
+        "DELETE",
+        f"workflows/{WF}/form-visibility/{ITEM}/",
+        {},
+        None,
+    ),
+    ("list_job_datasets", {"workflow_id": WF}, "GET", f"workflows/{WF}/datasets/", {}, None),
+    (
+        "promote_dataset_version",
+        {"workflow_id": WF, "dataset": "accounts", "version_id": ITEM},
+        "POST",
+        f"workflows/{WF}/datasets/accounts/promote/",
+        {},
+        {"version": ITEM},
+    ),
+    (
+        "freeze_dataset",
+        {"workflow_id": WF, "dataset": "accounts", "frozen": True},
+        "POST",
+        f"workflows/{WF}/datasets/accounts/freeze/",
+        {},
+        {"frozen": True},
+    ),
+    (
+        "update_data_sharing",
+        {"workflow_id": WF, "visibility": "selected_workspaces", "workspace_ids": [ITEM]},
+        "PUT",
+        f"workflows/{WF}/data-sharing/",
+        {},
+        {"visibility": "selected_workspaces", "workspace_ids": [ITEM], "dry_run": False},
+    ),
+    (
+        "grant_data_access",
+        {"workflow_id": WF, "consumer_workflow_id": ITEM},
+        "POST",
+        f"workflows/{WF}/data-grants/",
+        {},
+        {"consumer_id": ITEM},
+    ),
+    (
+        "revoke_data_access",
+        {"workflow_id": WF, "grant_id": ITEM},
+        "DELETE",
+        f"workflows/{WF}/data-grants/{ITEM}/",
+        {},
+        None,
+    ),
+    ("get_data_access", {"workflow_id": WF}, "GET", f"workflows/{WF}/data-access/", {}, None),
+    ("get_organization", {}, "GET", "organization/", {}, None),
+    (
+        "update_organization",
+        {"description": "Platform"},
+        "PATCH",
+        "organization/",
+        {},
+        {"description": "Platform"},
+    ),
+    ("get_portal_branding", {}, "GET", "branding/", {}, None),
+    (
+        "update_portal_branding",
+        {"portal_name": "Acme Help", "accent_color": "#1f6feb"},
+        "PATCH",
+        "branding/",
+        {},
+        {"portal_name": "Acme Help", "accent_color": "#1f6feb"},
+    ),
+    ("remove_portal_logo", {}, "DELETE", "branding/logo/", {}, None),
+    (
+        "list_members",
+        {"query": "bob", "role": "admin"},
+        "GET",
+        "members/",
+        {"q": "bob", "role": "admin", "page": "1"},
+        None,
+    ),
+    (
+        "change_member_role",
+        {"member_id": ITEM, "role": "requester"},
+        "PATCH",
+        f"members/{ITEM}/",
+        {},
+        {"role": "requester"},
+    ),
+    ("remove_member", {"member_id": ITEM}, "DELETE", f"members/{ITEM}/", {}, None),
+    ("list_invitations", {}, "GET", "invitations/", {"page_size": "100"}, None),
+    (
+        "invite_member",
+        {"email": "new@acme.com"},
+        "POST",
+        "invitations/",
+        {},
+        {"email": "new@acme.com", "role": "member"},
+    ),
+    ("revoke_invitation", {"invitation_id": ITEM}, "DELETE", f"invitations/{ITEM}/", {}, None),
+    (
+        "create_workspace",
+        {"name": "Data"},
+        "POST",
+        "workspaces/",
+        {},
+        {"name": "Data", "description": ""},
+    ),
+    (
+        "update_workspace",
+        {"workspace": "data", "name": "Data Eng"},
+        "PATCH",
+        "workspaces/data/",
+        {},
+        {"name": "Data Eng"},
+    ),
+    ("delete_workspace", {"workspace": "data"}, "DELETE", "workspaces/data/", {}, None),
+    (
+        "add_workspace_member",
+        {"workspace": "data", "group": "Platform", "role": "admin"},
+        "POST",
+        "workspaces/data/members/",
+        {},
+        {"group": "Platform", "role": "admin"},
+    ),
+    (
+        "remove_workspace_member",
+        {"workspace": "data", "workspace_member_id": ITEM},
+        "DELETE",
+        f"workspaces/data/members/{ITEM}/",
+        {},
+        None,
+    ),
+    ("list_groups", {}, "GET", "groups/", {"page": "1"}, None),
+    (
+        "create_group",
+        {"name": "Platform"},
+        "POST",
+        "groups/",
+        {},
+        {"name": "Platform", "description": ""},
+    ),
+    (
+        "add_group_member",
+        {"group_id": GRP, "user": "bob"},
+        "POST",
+        f"groups/{GRP}/members/",
+        {},
+        {"user": "bob"},
+    ),
+    (
+        "remove_group_owner",
+        {"group_id": GRP, "user": "bob"},
+        "POST",
+        f"groups/{GRP}/owners/remove/",
+        {},
+        {"user": "bob"},
+    ),
+    (
+        "grant_group_workspace_access",
+        {"group_id": GRP, "workspace": "data"},
+        "POST",
+        f"groups/{GRP}/workspaces/",
+        {},
+        {"workspace": "data", "role": "member"},
+    ),
+    (
+        "update_variable_collection",
+        {"collection_id": COL, "name": "AWS prod"},
+        "PATCH",
+        f"variable-collections/{COL}/",
+        {},
+        {"name": "AWS prod"},
+    ),
+    (
+        "delete_variable_collection",
+        {"collection_id": COL},
+        "DELETE",
+        f"variable-collections/{COL}/",
+        {},
+        None,
+    ),
 ]
 
 
@@ -232,3 +618,48 @@ async def test_bentra_errors_surface_as_tool_errors(server, bentra):
     bentra.status, bentra.body = 403, {"error": "Permission denied."}
     with pytest.raises(ToolError, match="Permission denied"):
         await server.call_tool("delete_file", {"workflow_id": WF, "path": "main.py"})
+
+
+async def test_repo_workflow_needs_a_connector(server, bentra):
+    with pytest.raises(ToolError, match="connector_id"):
+        await server.call_tool(
+            "create_workflow",
+            {"workspace": "d", "name": "x", "workflow_type": "job", "repository": "a/b"},
+        )
+    assert bentra.calls == []
+
+
+async def test_approver_takes_exactly_one_of_user_or_group(server, bentra):
+    for args in ({}, {"user": "a", "group": "b"}):
+        with pytest.raises(ToolError, match="exactly one"):
+            await server.call_tool("add_approver", {"workflow_id": WF, **args})
+    assert bentra.calls == []
+
+
+async def test_update_workflow_needs_a_change(server, bentra):
+    with pytest.raises(ToolError, match="at least one"):
+        await server.call_tool("update_workflow", {"workflow_id": WF})
+    assert bentra.calls == []
+
+
+async def test_logo_upload_is_multipart(server, bentra):
+    png = b"\x89PNG\r\n\x1a\nrest"
+    await server.call_tool(
+        "upload_portal_logo",
+        {"image_base64": base64.b64encode(png).decode(), "image_format": "png"},
+    )
+    request = bentra.last
+    assert request.method == "PUT"
+    assert request.url.path == API + "branding/logo/"
+    assert request.headers["content-type"].startswith("multipart/form-data")
+    assert png in request.content
+
+
+async def test_logo_upload_validates_before_calling_bentra(server, bentra):
+    too_big = base64.b64encode(b"x" * (256 * 1024 + 1)).decode()
+    for image in ("not base64!", too_big):
+        with pytest.raises(ToolError):
+            await server.call_tool(
+                "upload_portal_logo", {"image_base64": image, "image_format": "png"}
+            )
+    assert bentra.calls == []

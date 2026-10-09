@@ -12,7 +12,17 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-TOOLSETS = ("workflows", "files", "variables", "requests", "runs")
+TOOLSETS = (
+    "org",
+    "workflows",
+    "access",
+    "files",
+    "variables",
+    "requests",
+    "runs",
+    "datasets",
+    "admin",
+)
 ORG_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _TRUE = {"1", "true", "yes", "on"}
 

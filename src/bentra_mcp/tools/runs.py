@@ -19,7 +19,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Start a job workflow now. Returns the queued run."""
+        """Start a job workflow now. Follow the queued run with get_run(`run_id`)."""
         return await client.post(
             org,
             f"workflows/{uid(workflow_id, 'workflow_id')}/runs/trigger/",
@@ -40,8 +40,28 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.get(org, "runs/", page=page)
 
     async def get_run(run_id: RunId, org: Org = None) -> dict[str, Any]:
-        """One run's status and timing."""
+        """One run: status, timing, `error_message` if it failed, and each attempt with its
+        steps (status, exit code, check counts) and the git ref/commit it ran."""
         return await client.get(org, f"runs/{uid(run_id, 'run_id')}/")
+
+    async def get_run_logs(
+        run_id: RunId,
+        step: Annotated[int | None, Field(ge=0, description="Only this step (its index).")] = None,
+        after: Annotated[
+            int | None, Field(description="Continue from a previous call's `next_after`.")
+        ] = None,
+        attempt_id: Annotated[str | None, Field(description="Default: the latest.")] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Log lines of a run, in order, up to 500 per call. When `next_after` is set, call
+        again with after=next_after for more."""
+        return await client.get(
+            org,
+            f"runs/{uid(run_id, 'run_id')}/logs/",
+            step=step,
+            after=after,
+            attempt=uid(attempt_id, "attempt_id") if attempt_id else None,
+        )
 
     async def rerun(run_id: RunId, org: Org = None) -> dict[str, Any]:
         """Run a finished run again with the same inputs (a new attempt)."""
@@ -55,6 +75,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         write(trigger_run),
         read(list_runs),
         read(get_run),
+        read(get_run_logs),
         write(rerun),
         destructive(cancel_run, idempotent=True),
     ]

@@ -42,6 +42,7 @@ async def test_toolset_filter(config, client):
         "trigger_run",
         "list_runs",
         "get_run",
+        "get_run_logs",
         "rerun",
         "cancel_run",
     }
@@ -52,6 +53,16 @@ async def test_form_schema_resource_reads_from_bentra(server, bentra):
     contents = list(await server.read_resource("bentra://schemas/form"))
     assert '"title": "Bento Form"' in contents[0].content
     assert bentra.last.url.path == "/orgs/acme/api/v1/schemas/form/"
+
+
+async def test_guides_are_resources(server):
+    contents = list(await server.read_resource("bentra://guides/create-workflow"))
+    assert "list_repository_refs" in contents[0].content
+
+
+async def test_set_up_workflow_prompt(server):
+    prompts = {p.name for p in await server.list_prompts()}
+    assert {"create_request_workflow", "set_up_workflow"} <= prompts
 
 
 async def test_list_organizations_in_stdio_mode(server):

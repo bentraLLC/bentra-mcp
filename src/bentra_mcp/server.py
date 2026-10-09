@@ -18,27 +18,44 @@ from .auth import AuthKitTokenVerifier, RateLimiter
 from .client import BentraClient
 from .config import Config, ConfigError, load_config
 from .credentials import ExchangedCredentials, StaticCredentials
-from .tools import ToolSpec, files, read, requests, runs, variables, workflows
+from .guides import GUIDES
+from .tools import (
+    ToolSpec,
+    access,
+    admin,
+    datasets,
+    files,
+    org,
+    read,
+    requests,
+    runs,
+    variables,
+    workflows,
+)
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 TOOLSET_BUILDERS = {
+    "org": org.build,
     "workflows": workflows.build,
+    "access": access.build,
     "files": files.build,
     "variables": variables.build,
     "requests": requests.build,
     "runs": runs.build,
+    "datasets": datasets.build,
+    "admin": admin.build,
 }
 
 INSTRUCTIONS = """\
 Bentra runs infrastructure workflows. Everything you do here runs as the signed-in user, with
-exactly their permissions.
+exactly their permissions: if a call is refused, tell the user what access they would need.
 
 - Every tool takes an optional `org` (organization slug). If the user belongs to several
   organizations, call list_organizations and ask which one to use.
 - A workflow is `request` (people submit a form, optionally approved before it runs) or `job`
-  (run manually, by API, or on a schedule).
-- Workflows created here store their files in Bentra. Steps live in
-  `.bento/workflow/workflow.yml`:
+  (run manually, by API, or on a schedule). Its files are stored in Bentra or read from a
+  repository (create_workflow with `repository`).
+- Steps live in `.bento/workflow/workflow.yml`; each step's `run` is executed with bash:
       name: "..."
       steps:
         - name: "Step name"
@@ -46,7 +63,7 @@ exactly their permissions.
             #!/bin/bash
             set -e
             echo "$BUCKET_NAME"
-  Each step's `run` is executed with bash. Python dependencies go in `requirements.txt`.
+  Python dependencies go in `requirements.txt`.
 - Request workflows also have `.bento/form/form.yml`. Read the `bentra://schemas/form` resource
   before writing it: it is the exact JSON schema Bentra validates against. Each form field's
   `id` reaches the steps as an UPPER_CASE environment variable (lists comma-joined, booleans
@@ -54,7 +71,34 @@ exactly their permissions.
 - File edits change a draft. Call publish_version to make them the version that runs.
 - Workflow and collection variables also become environment variables. Secret values are
   write-only; never ask the user to paste a secret into chat if they can set it in Bentra.
+  Connectors, runner tokens, API tokens and SSO also hold secrets: they are set up in Bentra's
+  Settings pages, not through these tools.
+- Task guides (resources): read the one for the task first.
+  `bentra://guides/create-workflow`: set up a workflow or job (repo or Bentra-stored,
+  version pinning, approvers, schedule, request portal listing).
+  `bentra://guides/requests`: submit, follow, approve, comment, debug a run.
+  `bentra://guides/set-up-portal`: brand the request portal and publish forms to it.
+  `bentra://guides/administration`: members, invitations, workspaces, groups.
 - Before creating or changing anything, confirm the plan with the user.
+"""
+
+SET_UP_WORKFLOW = """\
+Help me set up a Bentra workflow.
+
+What I want: {goal}
+
+Work through it in this order, checking with me before each change:
+1. If I belong to several organizations (list_organizations), ask which one to use. Pick the
+   workspace with list_workspaces.
+2. Read bentra://guides/create-workflow. Ask whether it's a request (form) or a job, whether
+   its files live in a repository (which one, which branch or pinned tag) or in Bentra, who
+   approves and how many approvals, the schedule, and whether it belongs in the request portal,
+   until nothing is ambiguous.
+3. Show me the plan: the create_workflow call, settings, approvers and access.
+4. After I agree, create it, apply settings (update_workflow_settings), approvers
+   (add_approver) and access (grant_workflow_role). For a Bentra-stored workflow, write the
+   files and publish_version.
+5. Verify with get_workflow, get_workflow_settings and list_approvers, then summarize.
 """
 
 CREATE_REQUEST_WORKFLOW = """\
@@ -72,6 +116,13 @@ Work through it in this order, checking with me before each change:
 5. Apply approval and intake settings with update_workflow_settings.
 6. Summarize what was created and how to submit the form.
 """
+
+
+def _constant(text: str):
+    async def read_guide() -> str:
+        return text
+
+    return read_guide
 
 
 def tool_annotations(spec: ToolSpec) -> ToolAnnotations:
@@ -149,6 +200,26 @@ def build_server(config: Config, client: BentraClient | None = None) -> MCPServe
         )
         def create_request_workflow(goal: str) -> str:
             return CREATE_REQUEST_WORKFLOW.format(goal=goal)
+
+    for topic, (title, text) in GUIDES.items():
+        server.resource(
+            f"bentra://guides/{topic}",
+            name=f"guide-{topic}",
+            title=title,
+            description=f"Guide: {title.lower()}.",
+            mime_type="text/markdown",
+        )(_constant(text))
+
+    if not config.read_only and {"org", "workflows", "access"} <= set(config.toolsets):
+
+        @server.prompt(
+            name="set_up_workflow",
+            title="Set up a workflow",
+            description="Gather requirements, then create and configure a workflow or job, "
+            "from a repository or stored in Bentra.",
+        )
+        def set_up_workflow(goal: str) -> str:
+            return SET_UP_WORKFLOW.format(goal=goal)
 
     @server.custom_route("/healthz", methods=["GET"], include_in_schema=False)
     async def healthz(request: Request) -> JSONResponse:

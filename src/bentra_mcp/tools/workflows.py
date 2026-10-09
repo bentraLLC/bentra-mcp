@@ -1,13 +1,16 @@
-"""Workflows: find them, create local ones, and change intake settings and status."""
+"""Workflows: find them, create them (stored in Bentra or backed by a repository), and change
+their details, intake settings and status."""
 
 from typing import Annotated, Any, Literal
 
+from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
 from ..client import BentraClient
 from . import Org, ToolSpec, destructive, read, uid, write
 
 WorkflowId = Annotated[str, Field(description="Workflow UUID (the `id` from list_workflows).")]
+RepoPath = Annotated[str | None, Field(description="Path relative to the repository root.")]
 
 
 class Tag(BaseModel):
@@ -34,7 +37,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.get(org, "workflows/", page=page, page_size=page_size)
 
     async def get_workflow(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
-        """Get one workflow's metadata: name, slug, type, status, owner, tags."""
+        """Get one workflow: name, slug, type, status, workspace, owner, tags, runner pool and
+        `source` (local, or the repository with its branch or pinned tag and file paths)."""
         return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/")
 
     async def create_workflow(
@@ -43,26 +47,114 @@ def build(client: BentraClient) -> list[ToolSpec]:
         workflow_type: Literal["request", "job"],
         description: str = "",
         tags: list[Tag] | None = None,
+        repository: Annotated[
+            str | None,
+            Field(
+                description="owner/repo to read the workflow's files from. Omit to store "
+                "the files in Bentra instead."
+            ),
+        ] = None,
+        connector_id: Annotated[
+            str | None, Field(description="VCS connector for `repository` (list_connectors).")
+        ] = None,
+        branch: Annotated[
+            str | None, Field(description="Branch to track. Default: the repo's default branch.")
+        ] = None,
+        tag: Annotated[
+            str | None, Field(description="Pin a tag (a fixed version) instead of a branch.")
+        ] = None,
+        workflow_file_path: RepoPath = None,
+        form_file_path: RepoPath = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Create a workflow whose files are stored in Bentra.
+        """Create a workflow. You become its admin.
 
-        It starts active with starter files (`.bento/workflow/workflow.yml`, `requirements.txt`,
-        plus `.bento/form/form.yml` for request workflows) and a published v1, and you become
-        its admin. Next, edit the files and call publish_version to make them live."""
-        body = {
+        Without `repository` the files are stored in Bentra: it starts with starter files
+        (`.bento/workflow/workflow.yml`, `requirements.txt`, plus `.bento/form/form.yml` for
+        request workflows) and a published v1; edit them, then publish_version.
+
+        With `repository` (and `connector_id`) Bentra reads `.bento/workflow/workflow.yml` and
+        `.bento/form/form.yml` from that repo, at `branch` or pinned `tag`. Many workflows may
+        share one repository. Find connectors, repos and tags with list_connectors,
+        list_repositories and list_repository_refs."""
+        body: dict[str, Any] = {
             "workspace": workspace,
             "name": name,
             "workflow_type": workflow_type,
             "description": description,
             "tags": [t.model_dump() for t in tags or []],
         }
+        if repository:
+            if not connector_id:
+                raise ToolError("connector_id is required with repository; see list_connectors.")
+            source = {
+                "type": "vcs",
+                "connector_id": uid(connector_id, "connector_id"),
+                "repository": repository,
+                "branch": branch,
+                "tag": tag,
+                "workflow_file_path": workflow_file_path,
+                "form_file_path": form_file_path,
+            }
+            body["source"] = {k: v for k, v in source.items() if v is not None}
         return await client.post(org, "workflows/", body)
 
+    async def update_workflow(
+        workflow_id: WorkflowId,
+        name: Annotated[str | None, Field(min_length=1, max_length=255)] = None,
+        description: str | None = None,
+        tags: Annotated[
+            list[Tag] | None, Field(description="Replaces all tags. Pass [] to clear.")
+        ] = None,
+        runner_pool_id: Annotated[
+            str | None, Field(description="Runner pool to run on (list_runner_pools).")
+        ] = None,
+        use_default_runner_pool: Annotated[
+            bool, Field(description="Clear the runner pool pin.")
+        ] = False,
+        connector_id: Annotated[str | None, Field(description="Switch VCS connector.")] = None,
+        branch: Annotated[str | None, Field(description="Track this branch.")] = None,
+        tag: Annotated[str | None, Field(description="Pin this tag (a fixed version).")] = None,
+        workflow_file_path: RepoPath = None,
+        readme_path: RepoPath = None,
+        form_file_path: RepoPath = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Change a workflow's name, description, tags or runner pool, and for repo-backed
+        workflows its connector, tracked branch or pinned tag, and file paths. Only what you
+        pass changes. Returns the workflow with its `source`."""
+        body: dict[str, Any] = {
+            k: v for k, v in {"name": name, "description": description}.items() if v is not None
+        }
+        if tags is not None:
+            body["tags"] = [t.model_dump() for t in tags]
+        if use_default_runner_pool:
+            body["runner_pool_id"] = None
+        elif runner_pool_id:
+            body["runner_pool_id"] = uid(runner_pool_id, "runner_pool_id")
+        source = {
+            k: v
+            for k, v in {
+                "connector_id": connector_id and uid(connector_id, "connector_id"),
+                "branch": branch,
+                "tag": tag,
+                "workflow_file_path": workflow_file_path,
+                "readme_path": readme_path,
+                "form_file_path": form_file_path,
+            }.items()
+            if v is not None
+        }
+        if source:
+            body["source"] = source
+        if not body:
+            raise ToolError("Pass at least one thing to change.")
+        return await client.patch(org, f"workflows/{uid(workflow_id, 'workflow_id')}/", body)
+
     async def get_workflow_settings(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
-        """Intake settings. Request workflows: web form / API intake, form visibility, approval
-        (require_approvers, required_approvals), auto-deploy and notifications. Job workflows:
-        manual trigger / API intake and schedule."""
+        """Intake settings. Request workflows: web form / API intake, form visibility, request
+        portal listing and category, approval (require_approvers, required_approvals),
+        auto-deploy and notifications. Job workflows: manual trigger / API intake and
+        schedule."""
         return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/settings/")
 
     async def update_workflow_settings(
@@ -71,7 +163,19 @@ def build(client: BentraClient) -> list[ToolSpec]:
         web_form_enabled: bool | None = None,
         api_enabled: bool | None = None,
         listed_in_forms: bool | None = None,
-        form_visibility: Literal["this_workspace", "all_workspaces"] | None = None,
+        form_visibility: Annotated[
+            Literal["this_workspace", "selected_workspaces", "all_workspaces"] | None,
+            Field(
+                description="selected_workspaces: share with the workspaces added by "
+                "share_form_with_workspace."
+            ),
+        ] = None,
+        portal_enabled: Annotated[
+            bool | None, Field(description="List the form in the org's request portal.")
+        ] = None,
+        category: Annotated[
+            str | None, Field(max_length=100, description="Portal category the form shows under.")
+        ] = None,
         require_approvers: bool | None = None,
         required_approvals: Annotated[int | None, Field(ge=1, le=20)] = None,
         auto_deploy_on_approval: bool | None = None,
@@ -84,9 +188,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
         schedule: Schedule | None = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Change only the settings you pass; everything else stays as is. Form, approval and
-        notification settings apply to request workflows; manual_trigger_enabled and schedule
-        to job workflows. Passing a setting of the other type is rejected."""
+        """Change only the settings you pass; everything else stays as is. Form, portal,
+        approval and notification settings apply to request workflows; manual_trigger_enabled
+        and schedule to job workflows. Passing a setting of the other type is rejected.
+        Approvers themselves are managed with add_approver."""
         changes = {
             key: value
             for key, value in {
@@ -95,6 +200,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 "api_enabled": api_enabled,
                 "listed_in_forms": listed_in_forms,
                 "form_visibility": form_visibility,
+                "portal_enabled": portal_enabled,
+                "category": category,
                 "require_approvers": require_approvers,
                 "required_approvals": required_approvals,
                 "auto_deploy_on_approval": auto_deploy_on_approval,
@@ -113,6 +220,36 @@ def build(client: BentraClient) -> list[ToolSpec]:
             org, f"workflows/{uid(workflow_id, 'workflow_id')}/settings/", changes
         )
 
+    async def get_form(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
+        """A request workflow's form.yml: the draft for Bentra-stored workflows, or the file
+        at the tracked branch / pinned tag for repo-backed ones."""
+        return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/form/")
+
+    async def update_form(
+        workflow_id: WorkflowId,
+        yaml: Annotated[str, Field(min_length=1, description="The whole new form.yml.")],
+        commit_message: Annotated[
+            str, Field(description="Repo-backed only: commit and PR title.")
+        ] = "",
+        branch_name: Annotated[
+            str, Field(description="Repo-backed only: branch to create for the PR.")
+        ] = "",
+        acknowledge_invalid: Annotated[
+            bool, Field(description="Save even if the form doesn't validate.")
+        ] = False,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Change a request workflow's form. Bentra-stored: saves the draft (then
+        publish_version). Repo-backed: opens a pull request against the tracked branch and
+        returns its URL; the form changes once it's merged. Read bentra://schemas/form first;
+        validation errors are returned unless acknowledge_invalid."""
+        body: dict[str, Any] = {"yaml": yaml, "acknowledge_invalid": acknowledge_invalid}
+        if commit_message:
+            body["commit_message"] = commit_message
+        if branch_name:
+            body["branch_name"] = branch_name
+        return await client.put(org, f"workflows/{uid(workflow_id, 'workflow_id')}/form/", body)
+
     async def set_workflow_status(
         workflow_id: WorkflowId, status: Literal["active", "paused", "archived"], org: Org = None
     ) -> dict[str, Any]:
@@ -126,7 +263,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(list_workflows),
         read(get_workflow),
         write(create_workflow),
+        write(update_workflow, idempotent=True),
         read(get_workflow_settings),
         write(update_workflow_settings, idempotent=True),
+        read(get_form),
+        write(update_form),
         destructive(set_workflow_status, idempotent=True),
     ]

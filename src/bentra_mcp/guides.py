@@ -1,0 +1,142 @@
+"""Task guides served as `bentra://guides/<topic>` resources, so the always-loaded server
+instructions stay short and agents read the detail when a task needs it."""
+
+CREATE_WORKFLOW = """\
+# Setting up a workflow in Bentra
+
+## 1. Pick the type
+- `request`: people fill in a form (web, request portal or API). Submissions can need approval
+  before they run.
+- `job`: runs manually, by API, or on a schedule. No form.
+
+## 2. Pick where the files live
+- **Stored in Bentra** (create_workflow without `repository`): starter files and a published v1
+  are created for you. Edit them with update_file, then publish_version. The version that runs
+  is the published one.
+- **A repository** (create_workflow with `repository` and `connector_id`): Bentra reads
+  `.bento/workflow/workflow.yml` (and `.bento/form/form.yml` for request workflows) from the
+  repo. Any number of workflows can share one repository, each with its own paths
+  (`workflow_file_path`, `form_file_path`).
+  1. list_connectors. If there is none, the user adds one in Settings -> Connectors (it needs a
+     token, which never goes through chat).
+  2. list_repositories(connector_id, query=...) to find `owner/repo`.
+  3. list_repository_refs to choose a `branch` to track (latest commit on every run) or a `tag`
+     to pin (a fixed version; move it later with update_workflow(tag=...)).
+
+## 3. Steps and form
+workflow.yml:
+
+    name: "Create bucket"
+    steps:
+      - name: "Create"
+        run: |
+          #!/bin/bash
+          set -e
+          echo "Creating $BUCKET_NAME"
+
+Each form field `id` reaches the steps as an UPPER_CASE environment variable. Read
+`bentra://schemas/form` before writing form.yml. get_form / update_form read and change the
+form: Bentra-stored workflows save the draft (then publish_version); repo-backed ones get a
+pull request against the tracked branch, which someone must merge.
+
+## 4. Who approves (request workflows)
+- update_workflow_settings(require_approvers=true, required_approvals=N): N approvals needed.
+- add_approver(user=... | group=...) for each designated approver. Groups stay live.
+- auto_deploy_on_approval (default true) runs it as soon as it is approved.
+
+## 5. Where people find it (request workflows)
+- Request portal: update_workflow_settings(portal_enabled=true, category="Infrastructure").
+  Requesters (portal-only members) only see portal-listed forms.
+- Workspaces: form_visibility `this_workspace`, `all_workspaces`, or `selected_workspaces` plus
+  share_form_with_workspace for each one.
+- web_form_enabled / api_enabled turn the intake channels on or off.
+
+## 6. When it runs (jobs)
+update_workflow_settings(schedule={"enabled": true, "cron": "0 3 * * *", "timezone": "UTC"}).
+Minimum interval is 5 minutes. manual_trigger_enabled / api_enabled control the other channels.
+
+## 7. Where it runs and who can change it
+- update_workflow(runner_pool_id=...) to pin a runner pool (list_runner_pools).
+- grant_workflow_role(user|group, role) for reader / writer / admin access.
+- Variables: add_workflow_variable, or attach_collection for shared sets. Secrets are
+  write-only; let the user enter secret values in Bentra.
+
+## 8. Check it
+get_workflow (source and pin), get_workflow_settings, list_approvers. For a job, trigger_run and
+follow get_run; for a request, submit_request.
+"""
+
+REQUESTS = """\
+# Working with requests
+
+A request is one submission of a request workflow's form.
+
+Status: `pending` -> `approved` -> `executing` -> `completed` | `failed`. From `pending` an
+approver can `reject` (closed) or `request_changes` (back to the submitter as
+`changes_requested`); the submitter can `cancel`, or update the answers with update_request,
+which clears approvals and returns it to `pending`. Requests that don't need approval start
+running as soon as they're submitted.
+
+- Submit: submit_request(workflow_id, form_data). Field ids come from the form; dropdowns
+  whose options come from job data: get_form_options. Validation errors list each bad field.
+- Follow: get_request shows each approver's decision (`approvals`) and what you can do
+  (`capabilities`). get_request_activity is the full history, newest first.
+- Your approval queue: list_requests(awaiting_me=true).
+- Decide: approve_request (notes optional), reject_request / request_changes (notes required:
+  they're shown to the submitter). Only designated approvers can decide.
+- Talk: add_request_comment; list_request_comments.
+- The run: get_request's `run_id`, then get_run and get_run_logs (pass `after=next_after` to
+  page). A failed run's `error_message` and the failing step's logs explain why; rerun
+  re-runs it.
+
+Before approving or rejecting on someone's behalf, show them the request and confirm.
+"""
+
+SET_UP_PORTAL = """\
+# Setting up the request portal
+
+The request portal (`/orgs/<org>/portal/`) is where requesters (portal-only members) find
+forms, submit requests and follow them. Members can use it too.
+
+1. Branding (organization admins): update_portal_branding(portal_name, welcome_message,
+   accent_color="#1f6feb"); upload_portal_logo with the image base64-encoded (PNG, JPEG or
+   WebP, up to 256 KB). get_portal_branding to check.
+2. Forms: for each request workflow to offer, update_workflow_settings(portal_enabled=true,
+   category="Infrastructure"). Forms show grouped by category. The workflow must be active
+   with web_form_enabled.
+3. Approvals: approvers act from the portal too: add_approver on each workflow.
+4. People: invite_member(email, role="requester") for people who should only use the portal.
+   With SSO set up in Bentra, people from the identity provider's domain can join as
+   requesters automatically (configured in Settings -> Authentication, not here).
+"""
+
+ADMINISTRATION = """\
+# Administering an organization
+
+Needs the matching admin rights; a refused call means the user lacks them.
+
+- Organization: get_organization, update_organization(description).
+- Members: list_members (roles: owner, admin, member, requester). invite_member(email, role),
+  list_invitations, revoke_invitation. change_member_role; making someone a requester removes
+  them from all workspaces and revokes their tokens. remove_member takes them out completely
+  (workspaces, groups, roles, tokens). The last owner can't be demoted or removed.
+- Workspaces: create_workspace (you become owner), update_workspace (renaming changes the
+  slug), delete_workspace (empty, non-default only). Members: list_workspace_members,
+  add_workspace_member(user or group, role), change_workspace_member_role,
+  remove_workspace_member. Requesters can't join workspaces.
+- Groups: create_group (you become owner), add_group_member / remove_group_member,
+  add_group_owner / remove_group_owner (owners manage members), grant_group_workspace_access
+  (admins only). Groups can be approvers (add_approver) and hold workflow roles
+  (grant_workflow_role).
+- Variable collections: create_variable_collection, update_variable_collection,
+  delete_variable_collection, variables inside them, attach_collection to workflows.
+- Not here (they hold secrets): VCS connectors, runner pools and tokens, API tokens, SSO.
+  Point the user to Bentra's Settings pages.
+"""
+
+GUIDES = {
+    "create-workflow": ("Set up a workflow", CREATE_WORKFLOW),
+    "requests": ("Work with requests", REQUESTS),
+    "set-up-portal": ("Set up the request portal", SET_UP_PORTAL),
+    "administration": ("Administer an organization", ADMINISTRATION),
+}

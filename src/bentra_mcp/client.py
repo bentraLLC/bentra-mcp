@@ -11,7 +11,7 @@ from .auth import RateLimiter
 from .config import ORG_SLUG, Config
 from .credentials import Credentials
 
-USER_AGENT = "bentra-mcp/0.2.0"
+USER_AGENT = "bentra-mcp/0.3.0"
 
 
 def _detail(response: httpx2.Response) -> str:
@@ -45,6 +45,8 @@ def error_for(response: httpx2.Response) -> ToolError:
         return ToolError(f"Conflict: {detail}")
     if status in (400, 422):
         return ToolError(f"Bentra rejected the request: {detail}")
+    if status == 502:
+        return ToolError(f"A service Bentra depends on failed: {detail}")
     return ToolError(f"Bentra returned an unexpected error (HTTP {status}). Try again later.")
 
 
@@ -96,6 +98,7 @@ class BentraClient:
         *,
         params: dict[str, Any] | None = None,
         json: dict[str, Any] | None = None,
+        files: dict[str, tuple[str, bytes, str]] | None = None,
     ) -> Any:
         if self._limiter is not None:
             self._limiter.check(self.credentials.caller())
@@ -108,6 +111,7 @@ class BentraClient:
                 self._config.api_base(slug) + url,
                 params=clean_params,
                 json=json,
+                files=files,
                 headers={"Authorization": f"Bearer {token}"},
             )
         except httpx2.TimeoutException as exc:
@@ -128,6 +132,12 @@ class BentraClient:
 
     async def put(self, org: str | None, url: str, body: dict[str, Any]) -> Any:
         return await self.request("PUT", org, url, json=body)
+
+    async def upload(
+        self, org: str | None, url: str, field: str, file: tuple[str, bytes, str]
+    ) -> Any:
+        """PUT one file as multipart/form-data."""
+        return await self.request("PUT", org, url, files={field: file})
 
     async def patch(self, org: str | None, url: str, body: dict[str, Any]) -> Any:
         return await self.request("PATCH", org, url, json=body)

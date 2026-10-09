@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.3.0]
+- New `org` toolset: `list_workspaces`, `list_connectors`, `list_repositories`,
+  `list_repository_refs`, `list_runner_pools`.
+- `create_workflow` creates repo-backed workflows (`repository`, `connector_id`, `branch` or
+  pinned `tag`, file paths). New `update_workflow` changes name, tags, runner pool, connector,
+  branch/tag pin and paths. `update_workflow_settings` sets `portal_enabled`, `category` and
+  `form_visibility=selected_workspaces`.
+- New `access` toolset: approvers (`list_approvers`, `add_approver`, `update_approver`,
+  `remove_approver`), workflow roles (`list_workflow_permissions`, `grant_workflow_role`,
+  `change_workflow_role`, `revoke_workflow_role`) and form sharing (`get_form_visibility`,
+  `share_form_with_workspace`, `unshare_form_with_workspace`). Users by username or email,
+  groups by name.
+- Requests: `get_request` shows each approver's decision and your capabilities;
+  `list_requests(awaiting_me=true)`; new `get_request_activity`, `list_request_comments`,
+  `add_request_comment`, `update_request` (resubmit answers).
+- Runs: `get_run` includes attempts, steps and the error; new `get_run_logs`; `trigger_run`
+  returns the `run_id` to follow.
+- `get_form` / `update_form`: read and change a request workflow's form.yml (draft for
+  Bentra-stored workflows, a pull request for repo-backed ones).
+- Files: `activate_version` pins or rolls back a Bentra-stored workflow's running version.
+- Variables: `update_variable_collection`, `delete_variable_collection`.
+- New `datasets` toolset: `list_job_datasets`, `get_job_dataset`, `promote_dataset_version`,
+  `freeze_dataset`, `get_data_sharing`, `update_data_sharing`, `grant_data_access`,
+  `revoke_data_access`, `get_data_access`.
+- New `admin` toolset: organization details, portal branding and logo upload (base64), members,
+  invitations, workspaces and their members, groups (members, owners, workspace access).
+- Guides `bentra://guides/create-workflow`, `requests`, `set-up-portal`, `administration`, and
+  the `set_up_workflow` prompt. 502 errors from Bentra now carry the upstream message.
+
 ## [0.2.0]
 - Hosted mode (`BENTRA_TRANSPORT=http`): streamable HTTP with WorkOS AuthKit sign-in; Bentra
   token exchange for short-lived per-org tokens; per-user rate limit; `/healthz`.

@@ -77,6 +77,17 @@ def build(client: BentraClient) -> list[ToolSpec]:
         workflow.yml (or form.yml for request workflows) is invalid."""
         return await client.post(org, f"{base(workflow_id)}/versions/", {"label": label})
 
+    async def activate_version(
+        workflow_id: WorkflowId,
+        version_id: Annotated[str, Field(description="`id` from list_versions.")],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Make an existing version the one that runs: pin a known-good version or roll back.
+        The draft isn't changed."""
+        return await client.post(
+            org, f"{base(workflow_id)}/versions/{uid(version_id, 'version_id')}/activate/"
+        )
+
     return [
         read(list_files),
         read(read_file),
@@ -85,4 +96,5 @@ def build(client: BentraClient) -> list[ToolSpec]:
         destructive(delete_file, idempotent=True),
         read(list_versions),
         destructive(publish_version),
+        destructive(activate_version, idempotent=True),
     ]

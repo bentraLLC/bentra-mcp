@@ -3,6 +3,7 @@ Bentra never returns them."""
 
 from typing import Annotated, Any
 
+from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from ..client import BentraClient
@@ -40,6 +41,31 @@ def build(client: BentraClient) -> list[ToolSpec]:
     ) -> dict[str, Any]:
         """A collection and its variables. Secrets show a masked display_value."""
         return await client.get(org, f"variable-collections/{uid(collection_id, 'collection_id')}/")
+
+    async def update_variable_collection(
+        collection_id: CollectionId,
+        name: str | None = None,
+        description: str | None = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Rename a collection or change its description."""
+        body = {
+            k: v for k, v in {"name": name, "description": description}.items() if v is not None
+        }
+        if not body:
+            raise ToolError("Pass a name or a description.")
+        return await client.patch(
+            org, f"variable-collections/{uid(collection_id, 'collection_id')}/", body
+        )
+
+    async def delete_variable_collection(
+        collection_id: CollectionId, org: Org = None
+    ) -> dict[str, Any]:
+        """Delete a collection with its variables and secrets. Workflows it was attached to
+        lose those variables."""
+        return await client.delete(
+            org, f"variable-collections/{uid(collection_id, 'collection_id')}/"
+        )
 
     async def create_variable_collection(
         workspace: Annotated[str, Field(description="Slug of a workspace you belong to.")],
@@ -168,6 +194,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
     return [
         read(list_variable_collections),
         read(get_variable_collection),
+        write(update_variable_collection, idempotent=True),
+        destructive(delete_variable_collection, idempotent=True),
         write(create_variable_collection),
         write(add_collection_variable),
         destructive(update_collection_variable, idempotent=True),

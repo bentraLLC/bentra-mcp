@@ -2,8 +2,8 @@ apiVersion: v2
 name: bentra-mcp
 description: Hosted Bentra MCP server — lets AI agents work in Bentra as the signed-in user
 type: application
-version: 0.2.0
-appVersion: "0.2.0"
+version: 0.3.0
+appVersion: "0.3.0"
 keywords:
   - bentra
   - mcp
