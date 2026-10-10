@@ -125,8 +125,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         )
 
     async def list_workflow_variables(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
-        """A workflow's own variables plus its attached collections in precedence order.
-        Needs manage-variables permission on the workflow."""
+        """A workflow's own variables plus its attached collections in precedence order, and
+        `overrides`: keys defined in more than one place, with the source a run uses and the
+        sources it ignores. Needs manage-variables permission on the workflow."""
         return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/variables/")
 
     async def add_workflow_variable(
