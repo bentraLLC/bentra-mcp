@@ -71,8 +71,10 @@ exactly their permissions: if a call is refused, tell the user what access they 
 - File edits change a draft. Call publish_version to make them the version that runs.
 - Workflow and collection variables also become environment variables. Secret values are
   write-only; never ask the user to paste a secret into chat if they can set it in Bentra.
-  Connectors, runner tokens, API tokens and SSO also hold secrets: they are set up in Bentra's
-  Settings pages, not through these tools.
+  Connectors, runner tokens and API tokens also hold secrets: they are set up in Bentra's
+  Settings pages, not through these tools. Single sign-on: you can read it, manage allowed
+  domains and provisioning, and hand the user a setup link; a person connects the identity
+  provider in the WorkOS assistant.
 - Task guides (resources): read the one for the task first.
   `bentra://guides/create-workflow`: set up a workflow or job (repo or Bentra-stored,
   version pinning, approvers, schedule, request portal listing).

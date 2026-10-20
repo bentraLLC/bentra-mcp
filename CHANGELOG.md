@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+- New single sign-on tools in the `admin` toolset: `get_sso`, `update_sso` (member
+  provisioning), `add_sso_domain`, `verify_sso_domain`, `remove_sso_domain` and
+  `get_sso_setup_link` (single-use link to the WorkOS setup assistant). Needs Bentra with
+  per-organization SSO.
 - New `delete_workflow`: permanently deletes a workflow and everything it owns (refused while
   a run is queued or running).
 - `update_workflow_settings` no longer takes `web_form_enabled` or `category`: Bentra removed

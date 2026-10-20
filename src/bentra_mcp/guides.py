@@ -105,8 +105,8 @@ forms, submit requests and follow them. Members can use it too.
    The workflow must be active.
 3. Approvals: approvers act from the portal too: add_approver on each workflow.
 4. People: invite_member(email, role="requester") for people who should only use the portal.
-   With SSO set up in Bentra, people from the identity provider's domain can join as
-   requesters automatically (configured in Settings -> Authentication, not here).
+   With SSO set up, people at the organization's verified domains can join as requesters
+   automatically: update_sso(jit_role="requester") (see the administration guide).
 """
 
 ADMINISTRATION = """\
@@ -129,7 +129,12 @@ Needs the matching admin rights; a refused call means the user lacks them.
   (grant_workflow_role).
 - Variable collections: create_variable_collection, update_variable_collection,
   delete_variable_collection, variables inside them, attach_collection to workflows.
-- Not here (they hold secrets): VCS connectors, runner pools and tokens, API tokens, SSO.
+- Single sign-on: get_sso shows connections, domains and provisioning. add_sso_domain, then
+  the user adds the returned DNS TXT record and you call verify_sso_domain. update_sso sets
+  jit_role (off / requester / member) for first-time SSO sign-ins at verified domains.
+  get_sso_setup_link gives a single-use link to the WorkOS assistant; the user connects the
+  identity provider there, you can't.
+- Not here (they hold secrets): VCS connectors, runner pools and tokens, API tokens.
   Point the user to Bentra's Settings pages.
 """
 

@@ -1,9 +1,11 @@
 """Organization administration: the organization's details and request-portal branding,
-members and invitations, workspaces and their members, and groups. Everything needs the
-matching admin permission in Bentra; people are named by username or email."""
+single sign-on, members and invitations, workspaces and their members, and groups.
+Everything needs the matching admin permission in Bentra; people are named by username or
+email."""
 
 import base64
 import binascii
+import re
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -21,6 +23,17 @@ User = Annotated[str, Field(description="Username or email of an organization me
 Workspace = Annotated[str, Field(description="Workspace slug (list_workspaces).")]
 GroupId = Annotated[str, Field(description="Group UUID (list_groups).")]
 MemberId = Annotated[str, Field(description="Membership `id` from list_members.")]
+DomainId = Annotated[str, Field(description="Domain `id` from get_sso (starts with org_domain_).")]
+JitRole = Literal["off", "requester", "member"]
+SetupIntent = Literal["sso", "dsync", "domain_verification"]
+_WORKOS_ID = re.compile(r"^[A-Za-z0-9_]{1,64}$")
+
+
+def workos_id(value: str, what: str) -> str:
+    """Validate a WorkOS ID before it goes into a URL path."""
+    if not _WORKOS_ID.match(value or ""):
+        raise ToolError(f"{what} must be a WorkOS ID like org_domain_01H..., got {value!r}.")
+    return value
 
 
 def build(client: BentraClient) -> list[ToolSpec]:
@@ -84,6 +97,44 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def remove_portal_logo(org: Org = None) -> dict[str, Any]:
         """Remove the request portal's logo."""
         return await client.delete(org, "branding/logo/")
+
+    # Single sign-on -------------------------------------------------------------------
+
+    async def get_sso(org: Org = None) -> dict[str, Any]:
+        """The organization's single sign-on: connected identity providers and their state,
+        allowed email domains (with the DNS TXT record to add while pending), Directory Sync,
+        and `jit_role` (what someone at a verified domain becomes on first SSO sign-in)."""
+        return await client.get(org, "sso/")
+
+    async def update_sso(jit_role: JitRole, org: Org = None) -> dict[str, Any]:
+        """Set member provisioning: `off` (invite only), `requester` or `member` for people
+        at verified domains who sign in through SSO without an invite. Existing members keep
+        their role."""
+        return await client.patch(org, "sso/", {"jit_role": jit_role})
+
+    async def add_sso_domain(
+        domain: Annotated[str, Field(description="Email domain, like acme.com.")],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Add an allowed email domain. It starts pending: tell the user to add the returned
+        DNS TXT record (txt_name / txt_value), then call verify_sso_domain."""
+        return await client.post(org, "sso/domains/", {"domain": domain})
+
+    async def verify_sso_domain(domain_id: DomainId, org: Org = None) -> dict[str, Any]:
+        """Check a pending domain's DNS TXT record now. DNS changes can take a while; if
+        `verified` is still false, ask the user to retry later."""
+        return await client.post(org, f"sso/domains/{workos_id(domain_id, 'domain_id')}/verify/")
+
+    async def remove_sso_domain(domain_id: DomainId, org: Org = None) -> Any:
+        """Remove an allowed email domain. People at it stop being sent to the identity
+        provider. Confirm with the user first."""
+        return await client.delete(org, f"sso/domains/{workos_id(domain_id, 'domain_id')}/")
+
+    async def get_sso_setup_link(intent: SetupIntent = "sso", org: Org = None) -> dict[str, Any]:
+        """A single-use link (about 5 minutes) to the WorkOS setup assistant: `sso` connects an
+        identity provider, `dsync` sets up Directory Sync, `domain_verification` verifies a
+        domain. Give the link to the user; a person completes setup, you can't."""
+        return await client.post(org, "sso/setup-link/", {"intent": intent})
 
     # Members and invitations -----------------------------------------------------------
 
@@ -288,6 +339,12 @@ def build(client: BentraClient) -> list[ToolSpec]:
         write(update_portal_branding, idempotent=True),
         write(upload_portal_logo, idempotent=True),
         destructive(remove_portal_logo, idempotent=True),
+        read(get_sso),
+        write(update_sso, idempotent=True),
+        write(add_sso_domain),
+        write(verify_sso_domain, idempotent=True),
+        destructive(remove_sso_domain, idempotent=True),
+        write(get_sso_setup_link),
         read(list_members),
         destructive(change_member_role, idempotent=True),
         destructive(remove_member),

@@ -115,8 +115,10 @@ permissions.
   each step with you.
 
 Secret variable values are write-only in Bentra, so the agent can never read them back.
-Connectors, runner tokens, API tokens and SSO hold secrets too: they're set up in Bentra's
-Settings pages, and the agent can only list connectors and runner pools.
+Connectors, runner tokens and API tokens hold secrets too: they're set up in Bentra's
+Settings pages, and the agent can only list connectors and runner pools. For single sign-on
+the agent can manage allowed domains and provisioning and hand you a setup link, but you
+connect the identity provider yourself in the WorkOS assistant.
 
 ## Operating the hosted server
 
