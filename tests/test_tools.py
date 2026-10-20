@@ -65,6 +65,7 @@ CASES = [
         {},
         {"status": "paused"},
     ),
+    ("delete_workflow", {"workflow_id": WF}, "DELETE", f"workflows/{WF}/", {}, None),
     ("get_form", {"workflow_id": WF}, "GET", f"workflows/{WF}/form/", {}, None),
     (
         "update_form",

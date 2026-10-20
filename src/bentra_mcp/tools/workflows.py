@@ -261,6 +261,13 @@ def build(client: BentraClient) -> list[ToolSpec]:
             org, f"workflows/{uid(workflow_id, 'workflow_id')}/status/", {"status": status}
         )
 
+    async def delete_workflow(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
+        """Permanently delete a workflow with its files, versions, requests, runs, logs and
+        datasets. Can't be undone; confirm with the user first, and suggest archiving to keep
+        the history. A linked repository is not touched. Refused while a run is queued or
+        running."""
+        return await client.delete(org, f"workflows/{uid(workflow_id, 'workflow_id')}/")
+
     return [
         read(list_workflows),
         read(get_workflow),
@@ -271,4 +278,5 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(get_form),
         write(update_form),
         destructive(set_workflow_status, idempotent=True),
+        destructive(delete_workflow),
     ]

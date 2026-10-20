@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- New `delete_workflow`: permanently deletes a workflow and everything it owns (refused while
+  a run is queued or running).
 - `update_workflow_settings` no longer takes `web_form_enabled` or `category`: Bentra removed
   the web form intake switch and portal categories.
 - `update_workflow_settings` takes `icon`: the Lucide icon shown for a request form in the
