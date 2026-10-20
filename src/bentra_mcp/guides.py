@@ -45,11 +45,11 @@ pull request against the tracked branch, which someone must merge.
 - auto_deploy_on_approval (default true) runs it as soon as it is approved.
 
 ## 5. Where people find it (request workflows)
-- Request portal: update_workflow_settings(portal_enabled=true, category="Infrastructure").
+- Request portal: update_workflow_settings(portal_enabled=true).
   Requesters (portal-only members) only see portal-listed forms.
 - Workspaces: form_visibility `this_workspace`, `all_workspaces`, or `selected_workspaces` plus
   share_form_with_workspace for each one.
-- web_form_enabled / api_enabled turn the intake channels on or off.
+- api_enabled turns API submissions on or off.
 
 ## 6. When it runs (jobs)
 update_workflow_settings(schedule={"enabled": true, "cron": "0 3 * * *", "timezone": "UTC"}).
@@ -101,9 +101,8 @@ forms, submit requests and follow them. Members can use it too.
 1. Branding (organization admins): update_portal_branding(portal_name, welcome_message,
    accent_color="#1f6feb"); upload_portal_logo with the image base64-encoded (PNG, JPEG or
    WebP, up to 256 KB). get_portal_branding to check.
-2. Forms: for each request workflow to offer, update_workflow_settings(portal_enabled=true,
-   category="Infrastructure"). Forms show grouped by category. The workflow must be active
-   with web_form_enabled.
+2. Forms: for each request workflow to offer, update_workflow_settings(portal_enabled=true).
+   The workflow must be active.
 3. Approvals: approvers act from the portal too: add_approver on each workflow.
 4. People: invite_member(email, role="requester") for people who should only use the portal.
    With SSO set up in Bentra, people from the identity provider's domain can join as

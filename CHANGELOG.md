@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+- `update_workflow_settings` no longer takes `web_form_enabled` or `category`: Bentra removed
+  the web form intake switch and portal categories.
+- `update_workflow_settings` takes `icon`: the Lucide icon shown for a request form in the
+  Forms list (file-text, cloud, server, database, layout-grid, shield, lock, users, code-xml,
+  git-branch, key-round, zap).
+
 ## [0.3.0]
 - New `org` toolset: `list_workspaces`, `list_connectors`, `list_repositories`,
   `list_repository_refs`, `list_runner_pools`.

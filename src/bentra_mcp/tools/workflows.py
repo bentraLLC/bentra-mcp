@@ -151,8 +151,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.patch(org, f"workflows/{uid(workflow_id, 'workflow_id')}/", body)
 
     async def get_workflow_settings(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
-        """Intake settings. Request workflows: web form / API intake, form visibility, request
-        portal listing and category, approval (require_approvers, required_approvals),
+        """Intake settings. Request workflows: API intake, form visibility, request
+        portal listing, form icon, approval (require_approvers, required_approvals),
         auto-deploy and notifications. Job workflows: manual trigger / API intake and
         schedule."""
         return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/settings/")
@@ -160,7 +160,6 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def update_workflow_settings(
         workflow_id: WorkflowId,
         description: str | None = None,
-        web_form_enabled: bool | None = None,
         api_enabled: bool | None = None,
         listed_in_forms: bool | None = None,
         form_visibility: Annotated[
@@ -173,8 +172,12 @@ def build(client: BentraClient) -> list[ToolSpec]:
         portal_enabled: Annotated[
             bool | None, Field(description="List the form in the org's request portal.")
         ] = None,
-        category: Annotated[
-            str | None, Field(max_length=100, description="Portal category the form shows under.")
+        icon: Annotated[
+            Literal[
+                "file-text", "cloud", "server", "database", "layout-grid", "shield", "lock",
+                "users", "code-xml", "git-branch", "key-round", "zap",
+            ] | None,
+            Field(description="Icon shown next to the form in the Forms list."),
         ] = None,
         require_approvers: bool | None = None,
         required_approvals: Annotated[int | None, Field(ge=1, le=20)] = None,
@@ -196,12 +199,11 @@ def build(client: BentraClient) -> list[ToolSpec]:
             key: value
             for key, value in {
                 "description": description,
-                "web_form_enabled": web_form_enabled,
                 "api_enabled": api_enabled,
                 "listed_in_forms": listed_in_forms,
                 "form_visibility": form_visibility,
                 "portal_enabled": portal_enabled,
-                "category": category,
+                "icon": icon,
                 "require_approvers": require_approvers,
                 "required_approvals": required_approvals,
                 "auto_deploy_on_approval": auto_deploy_on_approval,

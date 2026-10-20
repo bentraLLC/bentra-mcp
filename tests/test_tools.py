@@ -321,11 +321,19 @@ CASES = [
     ),
     (
         "update_workflow_settings",
-        {"workflow_id": WF, "portal_enabled": True, "category": "Infra"},
+        {"workflow_id": WF, "portal_enabled": True},
         "PATCH",
         f"workflows/{WF}/settings/",
         {},
-        {"portal_enabled": True, "category": "Infra"},
+        {"portal_enabled": True},
+    ),
+    (
+        "update_workflow_settings",
+        {"workflow_id": WF, "icon": "database"},
+        "PATCH",
+        f"workflows/{WF}/settings/",
+        {},
+        {"icon": "database"},
     ),
     ("list_approvers", {"workflow_id": WF}, "GET", f"workflows/{WF}/approvers/", {}, None),
     (
