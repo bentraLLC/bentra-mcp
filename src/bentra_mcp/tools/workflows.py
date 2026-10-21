@@ -152,9 +152,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def get_workflow_settings(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Intake settings. Request workflows: API intake, form visibility, request
-        portal listing, form icon, approval (require_approvers, required_approvals),
-        auto-deploy and notifications. Job workflows: manual trigger / API intake and
-        schedule."""
+        portal listing and category, form icon, approval (require_approvers,
+        required_approvals), auto-deploy and notifications. Job workflows: manual
+        trigger / API intake and schedule."""
         return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/settings/")
 
     async def update_workflow_settings(
@@ -190,6 +190,23 @@ def build(client: BentraClient) -> list[ToolSpec]:
             | None,
             Field(description="Icon shown next to the form in the Forms list."),
         ] = None,
+        category: Annotated[
+            Literal[
+                "access",
+                "infrastructure",
+                "data",
+                "developer_tools",
+                "security",
+                "operations",
+                "people",
+                "other",
+            ]
+            | None,
+            Field(
+                description="Where requesters find the form in the request portal: what they "
+                "want done, independent of the icon."
+            ),
+        ] = None,
         require_approvers: bool | None = None,
         required_approvals: Annotated[int | None, Field(ge=1, le=20)] = None,
         auto_deploy_on_approval: bool | None = None,
@@ -215,6 +232,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 "form_visibility": form_visibility,
                 "portal_enabled": portal_enabled,
                 "icon": icon,
+                "category": category,
                 "require_approvers": require_approvers,
                 "required_approvals": required_approvals,
                 "auto_deploy_on_approval": auto_deploy_on_approval,
