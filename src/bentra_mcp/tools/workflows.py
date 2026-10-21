@@ -174,9 +174,20 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         icon: Annotated[
             Literal[
-                "file-text", "cloud", "server", "database", "layout-grid", "shield", "lock",
-                "users", "code-xml", "git-branch", "key-round", "zap",
-            ] | None,
+                "file-text",
+                "cloud",
+                "server",
+                "database",
+                "layout-grid",
+                "shield",
+                "lock",
+                "users",
+                "code-xml",
+                "git-branch",
+                "key-round",
+                "zap",
+            ]
+            | None,
             Field(description="Icon shown next to the form in the Forms list."),
         ] = None,
         require_approvers: bool | None = None,
