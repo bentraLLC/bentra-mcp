@@ -52,6 +52,6 @@ async def test_token_only_works_for_its_org(client, bentra):
 
 
 async def test_rejects_malformed_org(client, bentra):
-    with pytest.raises(ToolError, match="organization slug"):
+    with pytest.raises(ToolError, match="organization ID"):
         await client.get("../admin", "workflows/")
     assert bentra.calls == []

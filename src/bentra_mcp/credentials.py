@@ -108,7 +108,10 @@ class ExchangedCredentials:
         if cached and cached[1] > now:
             return cached[0]
         body = await self._exchange("organizations/", {"subject_token": access.token})
-        orgs = [{"slug": o["slug"], "name": o["name"]} for o in body.get("organizations", [])]
+        orgs = [
+            {"slug": o["slug"], "name": o["name"], "plan": o.get("plan")}
+            for o in body.get("organizations", [])
+        ]
         _store(self._orgs, sub, (orgs, now + ORGS_CACHE_SECONDS), now)
         return orgs
 

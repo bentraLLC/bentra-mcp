@@ -76,7 +76,9 @@ class BentraClient:
         if org:
             org = org.strip().lower()
             if not ORG_SLUG.match(org):
-                raise ToolError(f"org must be an organization slug like 'acme', got {org!r}.")
+                raise ToolError(
+                    f"org must be an organization ID from list_organizations, got {org!r}."
+                )
             return org
         default = self.credentials.default_org()
         if default:
@@ -86,7 +88,7 @@ class BentraClient:
             return orgs[0]["slug"]
         if not orgs:
             raise ToolError("You don't belong to any Bentra organization in this account.")
-        choices = ", ".join(f"{o['slug']} ({o['name']})" for o in orgs)
+        choices = ", ".join(f"{o['slug']} ({o['name']})" for o in orgs)  # names can repeat
         raise ToolError(f"You belong to several organizations; pass `org` as one of: {choices}.")
 
     async def request(

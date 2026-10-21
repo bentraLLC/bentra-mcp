@@ -117,7 +117,9 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
     if transport == "stdio":
         org = _required(env, "BENTRA_ORG")
         if not ORG_SLUG.match(org):
-            raise ConfigError("BENTRA_ORG must be your organization's slug, e.g. 'acme'.")
+            raise ConfigError(
+                "BENTRA_ORG must be your organization's ID (Settings -> Organization -> URL ID)."
+            )
         return Config(
             transport="stdio", org=org, token=_required(env, "BENTRA_API_TOKEN"), **common
         )

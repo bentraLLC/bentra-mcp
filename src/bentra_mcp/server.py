@@ -167,7 +167,8 @@ def build_server(config: Config, client: BentraClient | None = None) -> MCPServe
     )
 
     async def list_organizations() -> dict[str, Any]:
-        """Bentra organizations you can act in. Pass one's `slug` as `org` to other tools."""
+        """Bentra organizations you can act in, with their plan. Pass one's `slug` (its ID;
+        names can repeat) as `org` to other tools."""
         return {"organizations": await client.credentials.organizations()}
 
     server.add_tool(list_organizations, annotations=tool_annotations(read(list_organizations)))

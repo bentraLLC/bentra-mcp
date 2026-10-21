@@ -37,7 +37,7 @@ each tool needs the scope of the endpoint it calls:
 | Scope | Lets the agent |
 |---|---|
 | `read:org` | Workspaces, members, groups, VCS connectors (their repositories, branches and tags), runner pools, portal branding |
-| `manage:org` | Change the organization's description and request-portal branding (name, colour, logo) |
+| `manage:org` | Change the organization's description and request-portal branding (name, colour, logo), add organizations to the account, delete the organization (owners) |
 | `manage:workspaces` | Create, rename and delete workspaces |
 | `manage:members` | Invite and remove members, change roles, workspace members, groups |
 | `read:workflows` | List workflows, read files, settings, versions, approvers, form sharing, the form schema |
@@ -59,7 +59,7 @@ Settings come from environment variables:
 | Variable | Required | Meaning |
 |---|---|---|
 | `BENTRA_URL` | yes | e.g. `https://app.bentra.io` |
-| `BENTRA_ORG` | yes | Your organization's slug (from `/orgs/<slug>/` in Bentra URLs) |
+| `BENTRA_ORG` | yes | Your organization's ID (Settings → Organization → URL ID; the `<id>` in `/orgs/<id>/`) |
 | `BENTRA_API_TOKEN` | yes | The token from step 1 |
 | `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin` (default: all) |
 | `BENTRA_READ_ONLY` | no | `true` to expose only read tools |
@@ -68,7 +68,7 @@ Settings come from environment variables:
 
 ```bash
 claude mcp add bentra \
-  -e BENTRA_URL=https://app.bentra.io -e BENTRA_ORG=acme -e BENTRA_API_TOKEN=... \
+  -e BENTRA_URL=https://app.bentra.io -e BENTRA_ORG=k3j9x2m4pqrt -e BENTRA_API_TOKEN=... \
   -- uvx --from git+https://github.com/bentrallc/bentra-mcp bentra-mcp
 ```
 
@@ -82,7 +82,7 @@ claude mcp add bentra \
       "args": ["--from", "git+https://github.com/bentrallc/bentra-mcp", "bentra-mcp"],
       "env": {
         "BENTRA_URL": "https://app.bentra.io",
-        "BENTRA_ORG": "acme",
+        "BENTRA_ORG": "k3j9x2m4pqrt",
         "BENTRA_API_TOKEN": "..."
       }
     }
@@ -95,14 +95,14 @@ permissions.
 
 ## What's included
 
-- **Every tool takes an optional `org`** (organization slug). `list_organizations` shows the
-  choices; with one organization (or a local token) you never need it.
+- **Every tool takes an optional `org`** (organization ID; names can repeat). `list_organizations`
+  shows the choices with their plan; with one organization (or a local token) you never need it.
 - **Toolsets**: `org` (workspaces, connectors, repositories, branches/tags, runner pools),
   `workflows` (create local or repo-backed, details, settings, schedule, portal listing,
   status), `access` (approvers, workflow roles, form sharing), `files` (local workflow files,
   versions, pinning a version), `variables`, `requests` (submit, follow, comment, update,
   approve/reject), `runs` (including logs), `datasets` (job datasets: promote, freeze, data
-  sharing and read grants), `admin` (organization, portal branding and logo,
+  sharing and read grants), `admin` (organization, plan and usage, account organizations, portal branding and logo,
   members, invitations, workspaces, groups). Read tools are marked read-only; deletes,
   overwrites, publishing, archiving, removals and approvals are marked destructive.
 - **Resources**: `bentra://schemas/form`, the JSON schema `.bento/form/form.yml` must satisfy;

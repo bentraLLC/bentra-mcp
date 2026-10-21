@@ -40,12 +40,39 @@ def build(client: BentraClient) -> list[ToolSpec]:
     # Organization and portal branding ---------------------------------------------------
 
     async def get_organization(org: Org = None) -> dict[str, Any]:
-        """The organization's name, slug, description and your role in it."""
+        """The organization's name, ID (`slug`, used in URLs and as `org`), description, plan
+        and your role in it."""
         return await client.get(org, "organization/")
 
     async def update_organization(description: str, org: Org = None) -> dict[str, Any]:
-        """Change the organization's description. The name and slug can't be changed here."""
+        """Change the organization's description. The name and ID can't be changed here."""
         return await client.patch(org, "organization/", {"description": description})
+
+    async def delete_organization(
+        confirm: Annotated[str, Field(description="The organization's exact name.")],
+        org: Org = None,
+    ) -> Any:
+        """Permanently delete the organization and everything in it (workspaces, workflows,
+        runs, requests, secrets). Owners only; can't be undone. On a one-organization plan
+        this frees the slot to create a new one."""
+        return await client.delete(org, "organization/", confirm=confirm)
+
+    # Plan and account ----------------------------------------------------------------------
+
+    async def get_plan(org: Org = None) -> dict[str, Any]:
+        """The organization's plan, which features it includes, its limits and this month's
+        usage (workflows, runs, users). Admins also see the license key."""
+        return await client.get(org, "plan/")
+
+    async def list_account_organizations(org: Org = None) -> dict[str, Any]:
+        """Organizations that share this organization's plan (account). Admins only."""
+        return await client.get(org, "account/organizations/")
+
+    async def create_account_organization(name: str, org: Org = None) -> dict[str, Any]:
+        """Add an organization to this org's account (Business: up to 3, Enterprise:
+        unlimited). You become its owner. Names don't have to be unique; the new org's
+        `slug` is its ID."""
+        return await client.post(org, "account/organizations/", {"name": name})
 
     async def get_portal_branding(org: Org = None) -> dict[str, Any]:
         """The request portal's name, welcome message, accent colour and logo URL."""
@@ -335,6 +362,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
     return [
         read(get_organization),
         write(update_organization, idempotent=True),
+        destructive(delete_organization),
+        read(get_plan),
+        read(list_account_organizations),
+        write(create_account_organization),
         read(get_portal_branding),
         write(update_portal_branding, idempotent=True),
         write(upload_portal_logo, idempotent=True),

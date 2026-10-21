@@ -33,8 +33,8 @@ def test_rejects_non_http_url():
         load_config({**BASE, "BENTRA_URL": "ftp://bentra.test"})
 
 
-def test_rejects_bad_org_slug():
-    with pytest.raises(ConfigError, match="slug"):
+def test_rejects_bad_org_id():
+    with pytest.raises(ConfigError, match="organization's ID"):
         load_config({**BASE, "BENTRA_ORG": "Acme Corp"})
 
 
