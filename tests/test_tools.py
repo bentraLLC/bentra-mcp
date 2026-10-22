@@ -223,6 +223,7 @@ CASES = [
         {"form_data": {"bucket": "logs-eu"}},
     ),
     ("approve_request", {"request_id": REQ}, "POST", f"requests/{REQ}/approve/", {}, {"notes": ""}),
+    ("start_request", {"request_id": REQ}, "POST", f"requests/{REQ}/start/", {}, None),
     (
         "reject_request",
         {"request_id": REQ, "notes": "wrong region"},

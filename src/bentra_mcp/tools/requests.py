@@ -121,6 +121,13 @@ def build(client: BentraClient) -> list[ToolSpec]:
             org, f"requests/{uid(request_id, 'request_id')}/approve/", {"notes": notes}
         )
 
+    async def start_request(request_id: RequestId, org: Org = None) -> dict[str, Any]:
+        """Start a request that is approved (or needs no approval) but waits to be run,
+        because its workflow doesn't start runs on approval. Designated approvers and anyone
+        who can run the workflow may start it; get_request's `capabilities.can_start` says
+        whether you can."""
+        return await client.post(org, f"requests/{uid(request_id, 'request_id')}/start/")
+
     async def reject_request(
         request_id: RequestId,
         notes: Annotated[str, Field(min_length=1, description="Reason shown to the submitter.")],
@@ -152,6 +159,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         write(update_request, idempotent=True),
         destructive(cancel_request, idempotent=True),
         destructive(approve_request),
+        destructive(start_request),
         destructive(reject_request),
         destructive(request_changes),
     ]

@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- New `start_request`: starts an approved request that is waiting to run because its
+  workflow doesn't start runs on approval. Needs Bentra with `POST requests/<id>/start/`.
 - New single sign-on tools in the `admin` toolset: `get_sso`, `update_sso` (member
   provisioning), `add_sso_domain`, `verify_sso_domain`, `remove_sso_domain` and
   `get_sso_setup_link` (single-use link to the WorkOS setup assistant). Needs Bentra with

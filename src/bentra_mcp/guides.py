@@ -84,6 +84,8 @@ running as soon as they're submitted.
 - Your approval queue: list_requests(awaiting_me=true).
 - Decide: approve_request (notes optional), reject_request / request_changes (notes required:
   they're shown to the submitter). Only designated approvers can decide.
+- Held: if the workflow doesn't start runs on approval, an approved request waits; start it
+  with start_request (`capabilities.can_start`).
 - Talk: add_request_comment; list_request_comments.
 - The run: get_request's `run_id`, then get_run and get_run_logs (pass `after=next_after` to
   page). A failed run's `error_message` and the failing step's logs explain why; rerun
