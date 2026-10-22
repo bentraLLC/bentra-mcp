@@ -31,7 +31,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         page: Annotated[int, Field(ge=1)] = 1,
         org: Org = None,
     ) -> dict[str, Any]:
-        """List runs (form submissions and job triggers) you can view, newest first. Status is
+        """List runs (form submissions and job triggers) you can view, most recently run first (a
+        re-run moves to the top). Status is
         queued, running, success, failed, timeout, or cancelled."""
         if workflow_id:
             return await client.get(
