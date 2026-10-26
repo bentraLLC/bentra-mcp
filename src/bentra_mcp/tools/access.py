@@ -144,7 +144,46 @@ def build(client: BentraClient) -> list[ToolSpec]:
             org, path(workflow_id, f"form-visibility/{uid(entry_id, 'entry_id')}/")
         )
 
+    async def list_notification_recipients(
+        workflow_id: WorkflowId, org: Org = None
+    ) -> dict[str, Any]:
+        """Extra people emailed about a workflow's events, besides the defaults (approvers on
+        submission; the requester on approval, rejection, completion and failure). Jobs email
+        only these."""
+        return await client.get(org, path(workflow_id, "notifications/"))
+
+    async def add_notification_recipient(
+        workflow_id: WorkflowId,
+        event: Annotated[
+            Literal["submitted", "approved", "rejected", "completed", "failed"],
+            Field(description="Which event they hear about."),
+        ],
+        user: User = None,
+        email: Annotated[
+            str | None, Field(description="Any email address, inside or outside the org.")
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Email an org member (user) or any address (email) when the event happens."""
+        if bool(user) == bool(email):
+            raise ToolError("Pass exactly one of user or email.")
+        body = {"event": event, **({"user": user} if user else {"email": email})}
+        return await client.post(org, path(workflow_id, "notifications/"), body)
+
+    async def remove_notification_recipient(
+        workflow_id: WorkflowId,
+        recipient_id: Annotated[str, Field(description="`id` from list_notification_recipients.")],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Stop emailing that recipient about that event."""
+        if not str(recipient_id).isdigit():
+            raise ToolError("recipient_id: use the numeric id from list_notification_recipients.")
+        return await client.delete(org, path(workflow_id, f"notifications/{recipient_id}/"))
+
     return [
+        read(list_notification_recipients),
+        write(add_notification_recipient),
+        destructive(remove_notification_recipient, idempotent=True),
         read(list_approvers),
         write(add_approver),
         write(update_approver, idempotent=True),
