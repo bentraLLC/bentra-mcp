@@ -127,7 +127,7 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
     if transport == "http":
         domain = _required(env, "AUTHKIT_DOMAIN")
         if "/" in domain:
-            raise ConfigError("AUTHKIT_DOMAIN is a host name, e.g. 'auth.bentra.io'.")
+            raise ConfigError("AUTHKIT_DOMAIN is a host name, e.g. 'auth.bentralabs.com'.")
         hosts = env.get("MCP_ALLOWED_HOSTS", "").strip()
         return Config(
             transport="http",

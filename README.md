@@ -14,10 +14,10 @@ Add the hosted server by URL and sign in with your normal Bentra login; nothing 
 no token to copy.
 
 ```bash
-claude mcp add --transport http bentra https://mcp.bentra.io/mcp
+claude mcp add --transport http bentra https://mcp.bentralabs.com/mcp
 ```
 
-In Cursor or Claude Desktop, add a remote MCP server with the URL `https://mcp.bentra.io/mcp`.
+In Cursor or Claude Desktop, add a remote MCP server with the URL `https://mcp.bentralabs.com/mcp`.
 The first tool call opens a browser to sign in. Each sign-in shows up under **Settings > API
 Access > AI agent sessions** in Bentra, where you can revoke it. If you belong to several
 organizations, tell the agent which one to use (or let it call `list_organizations`).
@@ -58,7 +58,7 @@ Settings come from environment variables:
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `BENTRA_URL` | yes | e.g. `https://app.bentra.io` |
+| `BENTRA_URL` | yes | e.g. `https://app.bentralabs.com` |
 | `BENTRA_ORG` | yes | Your organization's ID (Settings → Organization → URL ID; the `<id>` in `/orgs/<id>/`) |
 | `BENTRA_API_TOKEN` | yes | The token from step 1 |
 | `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin` (default: all) |
@@ -68,7 +68,7 @@ Settings come from environment variables:
 
 ```bash
 claude mcp add bentra \
-  -e BENTRA_URL=https://app.bentra.io -e BENTRA_ORG=k3j9x2m4pqrt -e BENTRA_API_TOKEN=... \
+  -e BENTRA_URL=https://app.bentralabs.com -e BENTRA_ORG=k3j9x2m4pqrt -e BENTRA_API_TOKEN=... \
   -- uvx --from git+https://github.com/bentrallc/bentra-mcp bentra-mcp
 ```
 
@@ -81,7 +81,7 @@ claude mcp add bentra \
       "command": "uvx",
       "args": ["--from", "git+https://github.com/bentrallc/bentra-mcp", "bentra-mcp"],
       "env": {
-        "BENTRA_URL": "https://app.bentra.io",
+        "BENTRA_URL": "https://app.bentralabs.com",
         "BENTRA_ORG": "k3j9x2m4pqrt",
         "BENTRA_API_TOKEN": "..."
       }
@@ -140,7 +140,7 @@ bentra-mcp ──org token──▶ Bentra /orgs/<org>/api/v1/...
 | `BENTRA_URL` | Bentra base URL |
 | `BENTRA_MCP_SERVICE_TOKEN` | Shared secret; Bentra's `MCP_SERVICE_TOKEN_SHA256` is its sha256 |
 | `AUTHKIT_DOMAIN` | AuthKit domain of the MCP WorkOS environment, e.g. `<id>.authkit.app` (Bentra's `WORKOS_AUTHKIT_DOMAIN`) |
-| `MCP_RESOURCE_URL` | Public URL, e.g. `https://mcp.bentra.io/mcp` (also Bentra's `MCP_RESOURCE_URL`) |
+| `MCP_RESOURCE_URL` | Public URL, e.g. `https://mcp.bentralabs.com/mcp` (also Bentra's `MCP_RESOURCE_URL`) |
 | `MCP_ALLOWED_HOSTS` | Host names to answer for (default: the resource URL's host) |
 | `PORT`, `HOST` | Listen address (default `0.0.0.0:8000`) |
 | `MCP_RATE_PER_MINUTE`, `MCP_RATE_BURST` | Per-user limit (default 60/min, burst 20) |
@@ -160,7 +160,7 @@ https://workos.com/docs/authkit/connect/standalone.
 
 ```bash
 helm install bentra-mcp oci://ghcr.io/bentrallc/charts/bentra-mcp \
-  --set mcp.bentraUrl=https://app.bentra.io --set mcp.authkitDomain=auth.bentra.io \
+  --set mcp.bentraUrl=https://app.bentralabs.com --set mcp.authkitDomain=auth.bentralabs.com \
   --set mcp.existingSecret=bentra-mcp-service-token \
   --set ingress.enabled=true --set ingress.className=nginx --set autoscaling.enabled=true
 ```

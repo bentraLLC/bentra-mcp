@@ -10,11 +10,11 @@ replicaCount: 2
 
 mcp:
   # Bentra base URL the server calls (in-cluster or public).
-  bentraUrl: "https://app.bentra.io"
+  bentraUrl: "https://app.bentralabs.com"
   # WorkOS AuthKit domain that signs users' access tokens.
   authkitDomain: ""
   # Public URL clients connect to; must match a resource indicator in WorkOS.
-  resourceUrl: "https://mcp.bentra.io/mcp"
+  resourceUrl: "https://mcp.bentralabs.com/mcp"
   # Host names the server answers for (DNS-rebinding protection). Defaults to resourceUrl's host.
   allowedHosts: []
   ratePerMinute: 60
@@ -33,7 +33,7 @@ ingress:
   enabled: false
   className: ""
   annotations: {}
-  host: mcp.bentra.io
+  host: mcp.bentralabs.com
   tls:
     enabled: true
     secretName: bentra-mcp-tls
