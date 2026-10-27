@@ -74,6 +74,22 @@ def build(client: BentraClient) -> list[ToolSpec]:
         `slug` is its ID."""
         return await client.post(org, "account/organizations/", {"name": name})
 
+    async def get_preferences(org: Org = None) -> dict[str, Any]:
+        """Your own Bentra preferences: the UI theme (system, light or dark). Personal to
+        you, the same in every organization."""
+        return await client.get(org, "me/preferences/")
+
+    async def update_preferences(
+        theme: Annotated[
+            Literal["system", "light", "dark"],
+            Field(description="system follows your device's light/dark setting."),
+        ],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Set your Bentra UI theme. Only changes how Bentra looks for you; the request
+        portal is always light."""
+        return await client.patch(org, "me/preferences/", {"theme": theme})
+
     async def get_portal_branding(org: Org = None) -> dict[str, Any]:
         """The request portal's name, welcome message, accent colour and logo URL."""
         return await client.get(org, "branding/")
@@ -366,6 +382,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(get_plan),
         read(list_account_organizations),
         write(create_account_organization),
+        read(get_preferences),
+        write(update_preferences, idempotent=True),
         read(get_portal_branding),
         write(update_portal_branding, idempotent=True),
         write(upload_portal_logo, idempotent=True),

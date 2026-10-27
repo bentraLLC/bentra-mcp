@@ -102,7 +102,7 @@ permissions.
   status), `access` (approvers, workflow roles, form sharing), `files` (local workflow files,
   versions, pinning a version), `variables`, `requests` (submit, follow, comment, update,
   approve/reject), `runs` (including logs), `datasets` (job datasets: promote, freeze, data
-  sharing and read grants), `admin` (organization, plan and usage, account organizations, portal branding and logo,
+  sharing and read grants), `admin` (organization, plan and usage, account organizations, your theme preference, portal branding and logo,
   members, invitations, workspaces, groups). Read tools are marked read-only; deletes,
   overwrites, publishing, archiving, removals and approvals are marked destructive.
 - **Resources**: `bentra://schemas/form`, the JSON schema `.bento/form/form.yml` must satisfy;

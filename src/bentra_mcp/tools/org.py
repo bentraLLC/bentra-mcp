@@ -12,9 +12,12 @@ ConnectorId = Annotated[str, Field(description="Connector UUID (the `id` from li
 
 
 def build(client: BentraClient) -> list[ToolSpec]:
-    async def list_workspaces(org: Org = None) -> dict[str, Any]:
+    async def list_workspaces(
+        query: Annotated[str, Field(description="Filter by workspace name.")] = "",
+        org: Org = None,
+    ) -> dict[str, Any]:
         """Workspaces you belong to. Workflows are created in a workspace (by slug)."""
-        return await client.get(org, "workspaces/", page_size=100)
+        return await client.get(org, "workspaces/", q=query or None, page_size=100)
 
     async def list_connectors(org: Org = None) -> dict[str, Any]:
         """VCS connectors (e.g. GitHub) the organization has set up. A repo-backed workflow

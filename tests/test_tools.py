@@ -260,6 +260,14 @@ CASES = [
     ),
     ("cancel_run", {"run_id": RUN}, "POST", f"runs/{RUN}/cancel/", {}, {}),
     ("list_workspaces", {}, "GET", "workspaces/", {"page_size": "100"}, None),
+    (
+        "list_workspaces",
+        {"query": "prod"},
+        "GET",
+        "workspaces/",
+        {"q": "prod", "page_size": "100"},
+        None,
+    ),
     ("list_connectors", {}, "GET", "connectors/", {"page_size": "100"}, None),
     (
         "list_repositories",
@@ -494,6 +502,15 @@ CASES = [
         "organization/",
         {},
         {"description": "Platform"},
+    ),
+    ("get_preferences", {}, "GET", "me/preferences/", {}, None),
+    (
+        "update_preferences",
+        {"theme": "dark"},
+        "PATCH",
+        "me/preferences/",
+        {},
+        {"theme": "dark"},
     ),
     ("get_portal_branding", {}, "GET", "branding/", {}, None),
     (
