@@ -1,6 +1,15 @@
 # Changelog
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-10-27
+- New notification recipient tools in the `access` toolset: `list_notification_recipients`,
+  `add_notification_recipient` (an org member or any email, per event) and
+  `remove_notification_recipient`.
+- New `get_plan`, `list_account_organizations`, `create_account_organization` and
+  `delete_organization` in the `admin` toolset. Organizations are addressed by ID (names can
+  repeat); `list_organizations` shows each one's plan.
+- `list_workspaces` takes `query` to filter by workspace name.
 - New `start_request`: starts an approved request that is waiting to run because its
   workflow doesn't start runs on approval. Needs Bentra with `POST requests/<id>/start/`.
 - New `get_preferences` / `update_preferences` in the `admin` toolset: read and set your own
@@ -11,8 +20,11 @@
   per-organization SSO.
 - New `delete_workflow`: permanently deletes a workflow and everything it owns (refused while
   a run is queued or running).
-- `update_workflow_settings` no longer takes `web_form_enabled` or `category`: Bentra removed
-  the web form intake switch and portal categories.
+- `update_workflow_settings` no longer takes `web_form_enabled`: Bentra removed the web form
+  intake switch.
+- `update_workflow_settings` takes `category`: the request portal category (access,
+  infrastructure, data, developer_tools, security, operations, people, other), set
+  independently of the form icon.
 - `update_workflow_settings` takes `icon`: the Lucide icon shown for a request form in the
   Forms list (file-text, cloud, server, database, layout-grid, shield, lock, users, code-xml,
   git-branch, key-round, zap).
