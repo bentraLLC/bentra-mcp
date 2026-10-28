@@ -667,6 +667,13 @@ async def test_tool_calls_endpoint(server, bentra, tool, arguments, method, path
         assert bentra.last_json() == body
 
 
+async def test_get_plan_leaves_out_billing(server, bentra):
+    bentra.body = {"plan": {"key": "team"}, "subscription": {"status": "active", "prices": []}}
+    result = await server.call_tool("get_plan", {})
+    assert '"team"' in result.content[0].text
+    assert "subscription" not in result.content[0].text
+
+
 async def test_rejects_non_uuid_ids_before_calling_bentra(server, bentra):
     with pytest.raises(ToolError, match="workflow_id must be a UUID"):
         await server.call_tool("get_workflow", {"workflow_id": "../../settings"})

@@ -61,8 +61,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def get_plan(org: Org = None) -> dict[str, Any]:
         """The organization's plan, which features it includes, its limits and this month's
-        usage (workflows, runs, users). Admins also see the license key."""
-        return await client.get(org, "plan/")
+        usage (workflows, runs, users). Admins also see the license key. Billing is managed
+        in Bentra (Settings > Billing), not here."""
+        plan = await client.get(org, "plan/")
+        return {key: value for key, value in plan.items() if key != "subscription"}
 
     async def list_account_organizations(org: Org = None) -> dict[str, Any]:
         """Organizations that share this organization's plan (account). Admins only."""
