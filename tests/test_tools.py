@@ -503,17 +503,6 @@ CASES = [
         {},
         {"description": "Platform"},
     ),
-    (
-        "start_checkout",
-        {"plan": "business", "interval": "year"},
-        "POST",
-        "billing/checkout/",
-        {},
-        {"plan": "business", "interval": "year"},
-    ),
-    ("start_checkout", {"plan": "team"}, "POST", "billing/checkout/", {},
-     {"plan": "team", "interval": "month"}),
-    ("open_billing_portal", {}, "POST", "billing/portal/", {}, {}),
     ("get_preferences", {}, "GET", "me/preferences/", {}, None),
     (
         "update_preferences",

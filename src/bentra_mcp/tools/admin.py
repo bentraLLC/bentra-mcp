@@ -61,8 +61,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def get_plan(org: Org = None) -> dict[str, Any]:
         """The organization's plan, which features it includes, its limits and this month's
-        usage (workflows, runs, users), and the subscription (status, interval, renewal date,
-        self-serve prices). Admins also see the license key."""
+        usage (workflows, runs, users). Admins also see the license key."""
         return await client.get(org, "plan/")
 
     async def list_account_organizations(org: Org = None) -> dict[str, Any]:
@@ -74,24 +73,6 @@ def build(client: BentraClient) -> list[ToolSpec]:
         unlimited). You become its owner. Names don't have to be unique; the new org's
         `slug` is its ID."""
         return await client.post(org, "account/organizations/", {"name": name})
-
-    async def start_checkout(
-        plan: Literal["team", "business"],
-        interval: Literal["month", "year"] = "month",
-        org: Org = None,
-    ) -> dict[str, Any]:
-        """Start upgrading the account to Team ($499/month, up to 10 users) or Business
-        ($1,499/month, up to 100 users); a yearly interval costs 10 months. Returns a Stripe
-        Checkout `url` for the user to open and pay in their browser; nothing is charged
-        until they do. Owners and admins only. Enterprise is sold by Bentra: contact
-        support@bentralabs.com. If the account already pays, use open_billing_portal."""
-        return await client.post(org, "billing/checkout/", {"plan": plan, "interval": interval})
-
-    async def open_billing_portal(org: Org = None) -> dict[str, Any]:
-        """A Stripe billing portal `url` for the user to open: change plan or billing interval,
-        update the card, download invoices, or cancel. Owners and admins only; the account
-        needs to have paid once."""
-        return await client.post(org, "billing/portal/", {})
 
     async def get_preferences(org: Org = None) -> dict[str, Any]:
         """Your own Bentra preferences: the UI theme (system, light or dark). Personal to
@@ -401,8 +382,6 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(get_plan),
         read(list_account_organizations),
         write(create_account_organization),
-        write(start_checkout),
-        write(open_billing_portal),
         read(get_preferences),
         write(update_preferences, idempotent=True),
         read(get_portal_branding),
