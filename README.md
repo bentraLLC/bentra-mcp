@@ -37,7 +37,7 @@ each tool needs the scope of the endpoint it calls:
 | Scope | Lets the agent |
 |---|---|
 | `read:org` | Workspaces, members, groups, VCS connectors (their repositories, branches and tags), runner pools, portal branding |
-| `manage:org` | Change the organization's description and request-portal branding (name, colour, logo), add organizations to the account, delete the organization (owners) |
+| `manage:org` | Change the organization's description and request-portal branding (name, colour, logo), add organizations to the account, start a plan upgrade or open the billing portal (returns a Stripe link to open), delete the organization (owners) |
 | `manage:workspaces` | Create, rename and delete workspaces |
 | `manage:members` | Invite and remove members, change roles, workspace members, groups |
 | `read:workflows` | List workflows, read files, settings, versions, approvers, form sharing, the form schema |
