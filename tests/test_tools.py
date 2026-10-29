@@ -134,11 +134,17 @@ CASES = [
     ),
     (
         "create_variable_collection",
-        {"workspace": "default", "name": "AWS"},
+        {"workspace": "platform", "name": "AWS"},
         "POST",
         "variable-collections/",
         {},
-        {"workspace": "default", "name": "AWS", "description": ""},
+        {
+            "workspace": "platform",
+            "name": "AWS",
+            "description": "",
+            "visibility": "this_workspace",
+            "workspaces": [],
+        },
     ),
     (
         "add_collection_variable",
@@ -279,11 +285,11 @@ CASES = [
     ),
     (
         "update_connector",
-        {"connector_id": CON, "scope": "workspaces", "workspaces": ["platform"]},
+        {"connector_id": CON, "workspace": "platform", "workspaces": ["data"]},
         "PATCH",
         f"connectors/{CON}/",
         {},
-        {"scope": "workspaces", "workspaces": ["platform"]},
+        {"workspace": "platform", "workspaces": ["data"]},
     ),
     ("test_connector", {"connector_id": CON}, "POST", f"connectors/{CON}/test/", {}, None),
     (
@@ -667,6 +673,14 @@ CASES = [
         f"variable-collections/{COL}/sharing/",
         {},
         {"visibility": "selected_workspaces", "workspaces": ["data"]},
+    ),
+    (
+        "set_collection_sharing",
+        {"collection_id": COL, "workspace": "platform"},
+        "PATCH",
+        f"variable-collections/{COL}/sharing/",
+        {},
+        {"workspace": "platform"},
     ),
     (
         "delete_variable_collection",

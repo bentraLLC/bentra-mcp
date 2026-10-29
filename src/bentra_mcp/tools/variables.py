@@ -65,20 +65,41 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def set_collection_sharing(
         collection_id: CollectionId,
-        visibility: Literal["this_workspace", "selected_workspaces", "all_workspaces"],
+        workspace: Annotated[
+            str | None,
+            Field(
+                description="Move it: slug of the new owning workspace. The old one stays "
+                "shared while its workflows have it attached."
+            ),
+        ] = None,
+        visibility: Literal["this_workspace", "selected_workspaces", "all_workspaces"]
+        | None = None,
         workspaces: Annotated[
             list[str] | None,
-            Field(description="Workspace slugs, for selected_workspaces. Replaces the list."),
+            Field(
+                description="Workspace slugs to share with (replaces the list); [] shares "
+                "with none."
+            ),
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Choose which other workspaces can attach a collection (they can't edit it).
-        all_workspaces and the default workspace need an owner or admin. Fails (409, with
-        blocking_workflows) if a workflow that would lose access still has it attached."""
+        """Move a collection to another workspace or choose which other workspaces can attach
+        it (they can't edit it). Members of the owning workspace manage it; all_workspaces and
+        the default workspace need an owner or admin. Fails (409, with blocking_workflows) if
+        a workflow that would lose access still has it attached."""
+        body = {
+            k: v
+            for k, v in {
+                "workspace": workspace,
+                "visibility": visibility,
+                "workspaces": workspaces,
+            }.items()
+            if v is not None
+        }
+        if not body:
+            raise ToolError("Pass at least one of workspace, visibility, workspaces.")
         return await client.patch(
-            org,
-            f"variable-collections/{uid(collection_id, 'collection_id')}/sharing/",
-            {"visibility": visibility, "workspaces": workspaces or []},
+            org, f"variable-collections/{uid(collection_id, 'collection_id')}/sharing/", body
         )
 
     async def delete_variable_collection(
@@ -91,16 +112,36 @@ def build(client: BentraClient) -> list[ToolSpec]:
         )
 
     async def create_variable_collection(
-        workspace: Annotated[str, Field(description="Slug of a workspace you belong to.")],
+        workspace: Annotated[
+            str,
+            Field(
+                description="Slug of the owning workspace: one you belong to (not the "
+                "default workspace, unless you're an owner or admin)."
+            ),
+        ],
         name: Annotated[str, Field(min_length=1, max_length=255)],
         description: str = "",
+        visibility: Literal["this_workspace", "selected_workspaces", "all_workspaces"] = (
+            "this_workspace"
+        ),
+        workspaces: Annotated[
+            list[str] | None,
+            Field(description="Workspace slugs to share with, for selected_workspaces."),
+        ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Create an empty variable collection. Needs the manage-collections permission."""
+        """Create an empty variable collection owned by a workspace. Its members manage it,
+        whoever added it."""
         return await client.post(
             org,
             "variable-collections/",
-            {"workspace": workspace, "name": name, "description": description},
+            {
+                "workspace": workspace,
+                "name": name,
+                "description": description,
+                "visibility": visibility,
+                "workspaces": workspaces or [],
+            },
         )
 
     async def add_collection_variable(

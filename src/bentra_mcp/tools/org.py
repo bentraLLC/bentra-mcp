@@ -27,43 +27,56 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """VCS connectors (e.g. GitHub) you can see. A repo-backed workflow needs one available
-        to its workspace: `scope` is `organization` (every workspace) or `workspaces` (those in
-        `workspaces`). Connectors hold credentials, so they are added in Bentra's Settings ->
-        Connectors page, not here."""
+        """VCS connectors (e.g. GitHub) you can see. Each is owned by a `workspace` (its members
+        manage it) and `visibility` says who else can use it: this_workspace,
+        selected_workspaces (those in `shared_with`) or all_workspaces. A repo-backed workflow
+        needs one usable in its workspace. Connectors hold credentials, so they are added in
+        Bentra's Settings -> Connectors page, not here."""
         return await client.get(org, "connectors/", workspace=workspace, page_size=100)
 
     async def update_connector(
         connector_id: ConnectorId,
         name: Annotated[str | None, Field(max_length=255)] = None,
         description: str | None = None,
-        scope: Annotated[
-            Literal["organization", "workspaces"] | None,
-            Field(description="organization = every workspace (owners and admins only)."),
+        workspace: Annotated[
+            str | None,
+            Field(
+                description="Move it: slug of the new owning workspace. The old one stays "
+                "shared while its workflows use the connector."
+            ),
+        ] = None,
+        visibility: Annotated[
+            Literal["this_workspace", "selected_workspaces", "all_workspaces"] | None,
+            Field(description="all_workspaces is owners and admins only."),
         ] = None,
         workspaces: Annotated[
             list[str] | None,
-            Field(description="Workspace slugs that can use it, when scope is workspaces. "
-                  "Replaces the list."),
+            Field(
+                description="Workspace slugs to share with (replaces the list); [] shares "
+                "with none."
+            ),
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Rename a connector or change which workspaces can use it. Owners and admins can
-        change any connector; members only ones they added, and not for the default workspace.
-        Fails (409, with blocking_workflows) if a workflow using it would lose access.
-        Credentials can't be changed here."""
+        """Rename a connector, move it to another workspace or change who it's shared with.
+        Members of the owning workspace manage it (owners and admins manage every connector);
+        members can't use the default workspace. Fails (409, with blocking_workflows) if a
+        workflow using it would lose access. Credentials can't be changed here."""
         body = {
             k: v
             for k, v in {
                 "name": name,
                 "description": description,
-                "scope": scope,
+                "workspace": workspace,
+                "visibility": visibility,
                 "workspaces": workspaces,
             }.items()
             if v is not None
         }
         if not body:
-            raise ToolError("Pass at least one of name, description, scope, workspaces.")
+            raise ToolError(
+                "Pass at least one of name, description, workspace, visibility, workspaces."
+            )
         return await client.patch(org, f"connectors/{uid(connector_id, 'connector_id')}/", body)
 
     async def test_connector(connector_id: ConnectorId, org: Org = None) -> dict[str, Any]:
