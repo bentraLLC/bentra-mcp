@@ -1,7 +1,7 @@
 """Variable collections (reusable sets) and per-workflow variables. Secret values are write-only:
 Bentra never returns them."""
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
@@ -29,11 +29,16 @@ def _variable_body(key, value, is_secret, treat_as_json) -> dict[str, Any]:
 
 def build(client: BentraClient) -> list[ToolSpec]:
     async def list_variable_collections(
-        workspace: Annotated[str | None, Field(description="Only this workspace slug.")] = None,
+        workspace: Annotated[
+            str | None,
+            Field(description="Workspace slug: only collections its workflows can attach."),
+        ] = None,
         page: Annotated[int, Field(ge=1)] = 1,
         org: Org = None,
     ) -> dict[str, Any]:
-        """List variable collections in workspaces you belong to."""
+        """List variable collections usable in workspaces you belong to: their own, ones
+        shared with them, and ones shared with every workspace (`visibility`, `shared_with`;
+        `workspace` is the collection's home)."""
         return await client.get(org, "variable-collections/", workspace=workspace, page=page)
 
     async def get_variable_collection(
@@ -56,6 +61,24 @@ def build(client: BentraClient) -> list[ToolSpec]:
             raise ToolError("Pass a name or a description.")
         return await client.patch(
             org, f"variable-collections/{uid(collection_id, 'collection_id')}/", body
+        )
+
+    async def set_collection_sharing(
+        collection_id: CollectionId,
+        visibility: Literal["this_workspace", "selected_workspaces", "all_workspaces"],
+        workspaces: Annotated[
+            list[str] | None,
+            Field(description="Workspace slugs, for selected_workspaces. Replaces the list."),
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Choose which other workspaces can attach a collection (they can't edit it).
+        all_workspaces and the default workspace need an owner or admin. Fails (409, with
+        blocking_workflows) if a workflow that would lose access still has it attached."""
+        return await client.patch(
+            org,
+            f"variable-collections/{uid(collection_id, 'collection_id')}/sharing/",
+            {"visibility": visibility, "workspaces": workspaces or []},
         )
 
     async def delete_variable_collection(
@@ -196,6 +219,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(list_variable_collections),
         read(get_variable_collection),
         write(update_variable_collection, idempotent=True),
+        write(set_collection_sharing, idempotent=True),
         destructive(delete_variable_collection, idempotent=True),
         write(create_variable_collection),
         write(add_collection_variable),

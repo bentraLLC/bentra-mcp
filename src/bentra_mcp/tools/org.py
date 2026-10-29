@@ -1,12 +1,13 @@
 """Organization lookups an agent needs before creating things: workspaces, VCS connectors and
 their repositories, branches and tags, and runner pools."""
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
+from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from ..client import BentraClient
-from . import Org, ToolSpec, read, uid
+from . import Org, ToolSpec, read, uid, write
 
 ConnectorId = Annotated[str, Field(description="Connector UUID (the `id` from list_connectors).")]
 
@@ -19,11 +20,55 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Workspaces you belong to. Workflows are created in a workspace (by slug)."""
         return await client.get(org, "workspaces/", q=query or None, page_size=100)
 
-    async def list_connectors(org: Org = None) -> dict[str, Any]:
-        """VCS connectors (e.g. GitHub) the organization has set up. A repo-backed workflow
-        needs one. Connectors hold credentials, so they are added in Bentra's Settings ->
+    async def list_connectors(
+        workspace: Annotated[
+            str | None,
+            Field(description="Workspace slug: only connectors its workflows can use."),
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """VCS connectors (e.g. GitHub) you can see. A repo-backed workflow needs one available
+        to its workspace: `scope` is `organization` (every workspace) or `workspaces` (those in
+        `workspaces`). Connectors hold credentials, so they are added in Bentra's Settings ->
         Connectors page, not here."""
-        return await client.get(org, "connectors/", page_size=100)
+        return await client.get(org, "connectors/", workspace=workspace, page_size=100)
+
+    async def update_connector(
+        connector_id: ConnectorId,
+        name: Annotated[str | None, Field(max_length=255)] = None,
+        description: str | None = None,
+        scope: Annotated[
+            Literal["organization", "workspaces"] | None,
+            Field(description="organization = every workspace (owners and admins only)."),
+        ] = None,
+        workspaces: Annotated[
+            list[str] | None,
+            Field(description="Workspace slugs that can use it, when scope is workspaces. "
+                  "Replaces the list."),
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Rename a connector or change which workspaces can use it. Owners and admins can
+        change any connector; members only ones they added, and not for the default workspace.
+        Fails (409, with blocking_workflows) if a workflow using it would lose access.
+        Credentials can't be changed here."""
+        body = {
+            k: v
+            for k, v in {
+                "name": name,
+                "description": description,
+                "scope": scope,
+                "workspaces": workspaces,
+            }.items()
+            if v is not None
+        }
+        if not body:
+            raise ToolError("Pass at least one of name, description, scope, workspaces.")
+        return await client.patch(org, f"connectors/{uid(connector_id, 'connector_id')}/", body)
+
+    async def test_connector(connector_id: ConnectorId, org: Org = None) -> dict[str, Any]:
+        """Check a connector's stored credentials still work (lists one repository)."""
+        return await client.post(org, f"connectors/{uid(connector_id, 'connector_id')}/test/")
 
     async def list_repositories(
         connector_id: ConnectorId,
@@ -60,6 +105,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
     return [
         read(list_workspaces),
         read(list_connectors),
+        write(update_connector, idempotent=True),
+        write(test_connector, idempotent=True),
         read(list_repositories),
         read(list_repository_refs),
         read(list_runner_pools),

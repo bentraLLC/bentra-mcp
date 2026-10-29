@@ -270,6 +270,23 @@ CASES = [
     ),
     ("list_connectors", {}, "GET", "connectors/", {"page_size": "100"}, None),
     (
+        "list_connectors",
+        {"workspace": "platform"},
+        "GET",
+        "connectors/",
+        {"workspace": "platform", "page_size": "100"},
+        None,
+    ),
+    (
+        "update_connector",
+        {"connector_id": CON, "scope": "workspaces", "workspaces": ["platform"]},
+        "PATCH",
+        f"connectors/{CON}/",
+        {},
+        {"scope": "workspaces", "workspaces": ["platform"]},
+    ),
+    ("test_connector", {"connector_id": CON}, "POST", f"connectors/{CON}/test/", {}, None),
+    (
         "list_repositories",
         {"connector_id": CON, "query": "infra"},
         "GET",
@@ -642,6 +659,14 @@ CASES = [
         f"variable-collections/{COL}/",
         {},
         {"name": "AWS prod"},
+    ),
+    (
+        "set_collection_sharing",
+        {"collection_id": COL, "visibility": "selected_workspaces", "workspaces": ["data"]},
+        "PATCH",
+        f"variable-collections/{COL}/sharing/",
+        {},
+        {"visibility": "selected_workspaces", "workspaces": ["data"]},
     ),
     (
         "delete_variable_collection",

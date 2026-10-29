@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+- New `update_connector` (rename, or change which workspaces can use a connector) and
+  `test_connector` in the `org` toolset, behind the new `manage:connectors` scope.
+  `list_connectors` takes `workspace` to list the connectors a workspace's workflows can use.
+  Needs Bentra with workspace-scoped connectors.
+- New `set_collection_sharing` in the `variables` toolset: share a variable collection with
+  selected workspaces or every workspace. `list_variable_collections` now includes collections
+  shared with your workspaces, and `workspace` lists the ones that workspace can attach.
 
 ## [0.4.0] - 2026-10-27
 - New notification recipient tools in the `access` toolset: `list_notification_recipients`,
