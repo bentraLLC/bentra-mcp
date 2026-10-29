@@ -41,6 +41,13 @@ def destructive(fn: Callable[..., Any], *, idempotent: bool = False) -> ToolSpec
     return ToolSpec(fn, destructive=True, idempotent=idempotent)
 
 
+def maintainer_body(user: str | None, group: str | None) -> dict[str, str]:
+    """{"user": email} or {"group": id} for a connector or collection maintainer."""
+    if bool(user) == bool(group):
+        raise ToolError("Pass either user (an email) or group (a group UUID).")
+    return {"user": user} if user else {"group": uid(group, "group")}
+
+
 def uid(value: str, what: str) -> str:
     """Validate an ID before it goes into a URL path."""
     try:

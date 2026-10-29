@@ -7,7 +7,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from ..client import BentraClient
-from . import Org, ToolSpec, destructive, read, uid, write
+from . import Org, ToolSpec, destructive, maintainer_body, read, uid, write
 
 WorkflowId = Annotated[str, Field(description="Workflow UUID.")]
 CollectionId = Annotated[str, Field(description="Variable collection UUID.")]
@@ -36,9 +36,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         page: Annotated[int, Field(ge=1)] = 1,
         org: Org = None,
     ) -> dict[str, Any]:
-        """List variable collections usable in workspaces you belong to: their own, ones
-        shared with them, and ones shared with every workspace (`visibility`, `shared_with`;
-        `workspace` is the collection's home)."""
+        """List variable collections you maintain or can attach in your workspaces
+        (`visibility`, `shared_with`, `maintainers`)."""
         return await client.get(org, "variable-collections/", workspace=workspace, page=page)
 
     async def get_variable_collection(
@@ -65,41 +64,57 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def set_collection_sharing(
         collection_id: CollectionId,
-        workspace: Annotated[
-            str | None,
-            Field(
-                description="Move it: slug of the new owning workspace. The old one stays "
-                "shared while its workflows have it attached."
-            ),
+        visibility: Annotated[
+            Literal["selected_workspaces", "all_workspaces"] | None,
+            Field(description="Owners and admins only."),
         ] = None,
-        visibility: Literal["this_workspace", "selected_workspaces", "all_workspaces"]
-        | None = None,
         workspaces: Annotated[
             list[str] | None,
             Field(
-                description="Workspace slugs to share with (replaces the list); [] shares "
-                "with none."
+                description="Slugs of the workspaces that can attach it (replaces the list). "
+                "Members can add only non-default workspaces they belong to."
             ),
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Move a collection to another workspace or choose which other workspaces can attach
-        it (they can't edit it). Members of the owning workspace manage it; all_workspaces and
-        the default workspace need an owner or admin. Fails (409, with blocking_workflows) if
-        a workflow that would lose access still has it attached."""
+        """Choose which workspaces can attach a collection (they can't edit it). Its
+        maintainers manage it. Fails (409, with blocking_workflows) if a workflow that would
+        lose access still has it attached."""
         body = {
             k: v
-            for k, v in {
-                "workspace": workspace,
-                "visibility": visibility,
-                "workspaces": workspaces,
-            }.items()
+            for k, v in {"visibility": visibility, "workspaces": workspaces}.items()
             if v is not None
         }
         if not body:
-            raise ToolError("Pass at least one of workspace, visibility, workspaces.")
+            raise ToolError("Pass visibility or workspaces.")
         return await client.patch(
             org, f"variable-collections/{uid(collection_id, 'collection_id')}/sharing/", body
+        )
+
+    async def add_collection_maintainer(
+        collection_id: CollectionId,
+        user: Annotated[str | None, Field(description="Email of an org member.")] = None,
+        group: Annotated[str | None, Field(description="Group UUID.")] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Let a user, or everyone in a group, manage a collection and its variables."""
+        return await client.post(
+            org,
+            f"variable-collections/{uid(collection_id, 'collection_id')}/maintainers/",
+            maintainer_body(user, group),
+        )
+
+    async def remove_collection_maintainer(
+        collection_id: CollectionId,
+        maintainer_id: Annotated[str, Field(description="The `id` from `maintainers`.")],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Stop a user or group managing a collection. Only an owner or admin can remove the
+        last maintainer."""
+        return await client.delete(
+            org,
+            f"variable-collections/{uid(collection_id, 'collection_id')}/maintainers/"
+            f"{uid(maintainer_id, 'maintainer_id')}/",
         )
 
     async def delete_variable_collection(
@@ -112,31 +127,25 @@ def build(client: BentraClient) -> list[ToolSpec]:
         )
 
     async def create_variable_collection(
-        workspace: Annotated[
-            str,
-            Field(
-                description="Slug of the owning workspace: one you belong to (not the "
-                "default workspace, unless you're an owner or admin)."
-            ),
-        ],
         name: Annotated[str, Field(min_length=1, max_length=255)],
-        description: str = "",
-        visibility: Literal["this_workspace", "selected_workspaces", "all_workspaces"] = (
-            "this_workspace"
-        ),
         workspaces: Annotated[
             list[str] | None,
-            Field(description="Workspace slugs to share with, for selected_workspaces."),
+            Field(
+                description="Slugs of the workspaces that can attach it: ones you belong to "
+                "(not the default workspace, unless you're an owner or admin). Required "
+                "unless you're an owner or admin."
+            ),
         ] = None,
+        description: str = "",
+        visibility: Literal["selected_workspaces", "all_workspaces"] = "selected_workspaces",
         org: Org = None,
     ) -> dict[str, Any]:
-        """Create an empty variable collection owned by a workspace. Its members manage it,
-        whoever added it."""
+        """Create an empty variable collection. You become its maintainer; add others with
+        add_collection_maintainer."""
         return await client.post(
             org,
             "variable-collections/",
             {
-                "workspace": workspace,
                 "name": name,
                 "description": description,
                 "visibility": visibility,
@@ -261,6 +270,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(get_variable_collection),
         write(update_variable_collection, idempotent=True),
         write(set_collection_sharing, idempotent=True),
+        write(add_collection_maintainer),
+        write(remove_collection_maintainer, idempotent=True),
         destructive(delete_variable_collection, idempotent=True),
         write(create_variable_collection),
         write(add_collection_variable),

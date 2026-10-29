@@ -134,16 +134,15 @@ CASES = [
     ),
     (
         "create_variable_collection",
-        {"workspace": "platform", "name": "AWS"},
+        {"workspaces": ["platform"], "name": "AWS"},
         "POST",
         "variable-collections/",
         {},
         {
-            "workspace": "platform",
             "name": "AWS",
             "description": "",
-            "visibility": "this_workspace",
-            "workspaces": [],
+            "visibility": "selected_workspaces",
+            "workspaces": ["platform"],
         },
     ),
     (
@@ -285,11 +284,27 @@ CASES = [
     ),
     (
         "update_connector",
-        {"connector_id": CON, "workspace": "platform", "workspaces": ["data"]},
+        {"connector_id": CON, "name": "GH", "workspaces": ["data"]},
         "PATCH",
         f"connectors/{CON}/",
         {},
-        {"workspace": "platform", "workspaces": ["data"]},
+        {"name": "GH", "workspaces": ["data"]},
+    ),
+    (
+        "add_connector_maintainer",
+        {"connector_id": CON, "user": "ana@example.com"},
+        "POST",
+        f"connectors/{CON}/maintainers/",
+        {},
+        {"user": "ana@example.com"},
+    ),
+    (
+        "remove_connector_maintainer",
+        {"connector_id": CON, "maintainer_id": ITEM},
+        "DELETE",
+        f"connectors/{CON}/maintainers/{ITEM}/",
+        {},
+        None,
     ),
     ("test_connector", {"connector_id": CON}, "POST", f"connectors/{CON}/test/", {}, None),
     (
@@ -675,12 +690,20 @@ CASES = [
         {"visibility": "selected_workspaces", "workspaces": ["data"]},
     ),
     (
-        "set_collection_sharing",
-        {"collection_id": COL, "workspace": "platform"},
-        "PATCH",
-        f"variable-collections/{COL}/sharing/",
+        "add_collection_maintainer",
+        {"collection_id": COL, "group": GRP},
+        "POST",
+        f"variable-collections/{COL}/maintainers/",
         {},
-        {"workspace": "platform"},
+        {"group": GRP},
+    ),
+    (
+        "remove_collection_maintainer",
+        {"collection_id": COL, "maintainer_id": ITEM},
+        "DELETE",
+        f"variable-collections/{COL}/maintainers/{ITEM}/",
+        {},
+        None,
     ),
     (
         "delete_variable_collection",
@@ -745,6 +768,12 @@ async def test_approver_takes_exactly_one_of_user_or_group(server, bentra):
         with pytest.raises(ToolError, match="exactly one"):
             await server.call_tool("add_approver", {"workflow_id": WF, **args})
     assert bentra.calls == []
+
+
+async def test_maintainer_takes_a_user_or_a_group(server, bentra):
+    for arguments in ({}, {"user": "ana@example.com", "group": GRP}):
+        with pytest.raises(ToolError, match="either user"):
+            await server.call_tool("add_connector_maintainer", {"connector_id": CON, **arguments})
 
 
 async def test_update_workflow_needs_a_change(server, bentra):

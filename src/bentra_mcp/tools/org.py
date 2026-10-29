@@ -7,7 +7,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from ..client import BentraClient
-from . import Org, ToolSpec, read, uid, write
+from . import Org, ToolSpec, maintainer_body, read, uid, write
 
 ConnectorId = Annotated[str, Field(description="Connector UUID (the `id` from list_connectors).")]
 
@@ -27,57 +27,73 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """VCS connectors (e.g. GitHub) you can see. Each is owned by a `workspace` (its members
-        manage it) and `visibility` says who else can use it: this_workspace,
-        selected_workspaces (those in `shared_with`) or all_workspaces. A repo-backed workflow
-        needs one usable in its workspace. Connectors hold credentials, so they are added in
-        Bentra's Settings -> Connectors page, not here."""
+        """VCS connectors (e.g. GitHub) you can see: ones you maintain and ones usable in your
+        workspaces. `maintainers` (users and groups) manage a connector; `visibility` says
+        where workflows can use it: selected_workspaces (those in `shared_with`) or
+        all_workspaces. A repo-backed workflow needs one usable in its workspace. Connectors
+        hold credentials, so they are added in Bentra's Settings -> Connectors page, not
+        here."""
         return await client.get(org, "connectors/", workspace=workspace, page_size=100)
 
     async def update_connector(
         connector_id: ConnectorId,
         name: Annotated[str | None, Field(max_length=255)] = None,
         description: str | None = None,
-        workspace: Annotated[
-            str | None,
-            Field(
-                description="Move it: slug of the new owning workspace. The old one stays "
-                "shared while its workflows use the connector."
-            ),
-        ] = None,
         visibility: Annotated[
-            Literal["this_workspace", "selected_workspaces", "all_workspaces"] | None,
-            Field(description="all_workspaces is owners and admins only."),
+            Literal["selected_workspaces", "all_workspaces"] | None,
+            Field(description="Owners and admins only."),
         ] = None,
         workspaces: Annotated[
             list[str] | None,
             Field(
-                description="Workspace slugs to share with (replaces the list); [] shares "
-                "with none."
+                description="Slugs of the workspaces that can use it (replaces the list). "
+                "Members can add only non-default workspaces they belong to."
             ),
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Rename a connector, move it to another workspace or change who it's shared with.
-        Members of the owning workspace manage it (owners and admins manage every connector);
-        members can't use the default workspace. Fails (409, with blocking_workflows) if a
+        """Rename a connector or change which workspaces can use it. Its maintainers manage it
+        (owners and admins manage every connector). Fails (409, with blocking_workflows) if a
         workflow using it would lose access. Credentials can't be changed here."""
         body = {
             k: v
             for k, v in {
                 "name": name,
                 "description": description,
-                "workspace": workspace,
                 "visibility": visibility,
                 "workspaces": workspaces,
             }.items()
             if v is not None
         }
         if not body:
-            raise ToolError(
-                "Pass at least one of name, description, workspace, visibility, workspaces."
-            )
+            raise ToolError("Pass at least one of name, description, visibility, workspaces.")
         return await client.patch(org, f"connectors/{uid(connector_id, 'connector_id')}/", body)
+
+    async def add_connector_maintainer(
+        connector_id: ConnectorId,
+        user: Annotated[str | None, Field(description="Email of an org member.")] = None,
+        group: Annotated[str | None, Field(description="Group UUID.")] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Let a user, or everyone in a group, manage a connector."""
+        return await client.post(
+            org,
+            f"connectors/{uid(connector_id, 'connector_id')}/maintainers/",
+            maintainer_body(user, group),
+        )
+
+    async def remove_connector_maintainer(
+        connector_id: ConnectorId,
+        maintainer_id: Annotated[str, Field(description="The `id` from `maintainers`.")],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Stop a user or group managing a connector. Only an owner or admin can remove the
+        last maintainer."""
+        return await client.delete(
+            org,
+            f"connectors/{uid(connector_id, 'connector_id')}/maintainers/"
+            f"{uid(maintainer_id, 'maintainer_id')}/",
+        )
 
     async def test_connector(connector_id: ConnectorId, org: Org = None) -> dict[str, Any]:
         """Check a connector's stored credentials still work (lists one repository)."""
@@ -119,6 +135,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(list_workspaces),
         read(list_connectors),
         write(update_connector, idempotent=True),
+        write(add_connector_maintainer),
+        write(remove_connector_maintainer, idempotent=True),
         write(test_connector, idempotent=True),
         read(list_repositories),
         read(list_repository_refs),

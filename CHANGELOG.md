@@ -1,16 +1,18 @@
 # Changelog
 
 ## [Unreleased]
-- Connectors and variable collections are owned by a workspace: its members manage them, and
-  they can be shared with other workspaces. Needs Bentra with workspace-owned resources.
-- New `update_connector` (rename, move to another workspace with `workspace`, or share with
-  `visibility` / `workspaces`) and `test_connector` in the `org` toolset, behind the new
-  `manage:connectors` scope. `list_connectors` takes `workspace` to list the connectors a
-  workspace's workflows can use.
-- New `set_collection_sharing` in the `variables` toolset: move a collection (`workspace`) or
-  share it with selected workspaces or every workspace. `create_variable_collection` takes
-  `visibility` and `workspaces`. `list_variable_collections` includes collections shared with
-  your workspaces, and `workspace` lists the ones that workspace can attach.
+- Connectors and variable collections have maintainers (users and groups) who manage them,
+  and a list of workspaces that can use them (or every workspace). Payloads carry
+  `visibility`, `shared_with` and `maintainers`. Needs Bentra with resource maintainers.
+- New `update_connector` (rename, or set `visibility` / `workspaces`) and `test_connector` in
+  the `org` toolset, behind the new `manage:connectors` scope, plus `add_connector_maintainer`
+  and `remove_connector_maintainer`. `list_connectors` takes `workspace` to list the
+  connectors a workspace's workflows can use.
+- New `set_collection_sharing` (`visibility` / `workspaces`), `add_collection_maintainer` and
+  `remove_collection_maintainer` in the `variables` toolset. `create_variable_collection`
+  takes `workspaces` (the ones that can attach it) and `visibility`; the creator becomes its
+  maintainer. `list_variable_collections` includes collections shared with your workspaces,
+  and `workspace` lists the ones that workspace can attach.
 
 ## [0.4.0] - 2026-10-27
 - New notification recipient tools in the `access` toolset: `list_notification_recipients`,

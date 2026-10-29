@@ -38,7 +38,7 @@ each tool needs the scope of the endpoint it calls:
 |---|---|
 | `read:org` | Workspaces, members, groups, VCS connectors (their repositories, branches and tags), runner pools, portal branding |
 | `manage:org` | Change the organization's description and request-portal branding (name, colour, logo), add organizations to the account, delete the organization (owners) |
-| `manage:connectors` | Rename connectors, move them to another workspace, change who they're shared with, test their connection |
+| `manage:connectors` | Rename connectors, change their maintainers and which workspaces can use them, test their connection |
 | `manage:workspaces` | Create, rename and delete workspaces |
 | `manage:members` | Invite and remove members, change roles, workspace members, groups |
 | `read:workflows` | List workflows, read files, settings, versions, approvers, form sharing, the form schema |
@@ -117,8 +117,8 @@ permissions.
 
 Secret variable values are write-only in Bentra, so the agent can never read them back.
 Connectors, runner tokens and API tokens hold secrets too: they're set up in Bentra's
-Settings pages. The agent can list connectors and runner pools, and rename, move, re-share and test
-a connector, but never sees or changes its credentials. For single sign-on
+Settings pages. The agent can list connectors and runner pools, and rename, re-share, test
+and change the maintainers of a connector, but never sees or changes its credentials. For single sign-on
 the agent can manage allowed domains and provisioning and hand you a setup link, but you
 connect the identity provider yourself in the WorkOS assistant.
 
