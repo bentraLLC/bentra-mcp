@@ -39,6 +39,30 @@ Each form field `id` reaches the steps as an UPPER_CASE environment variable. Re
 form: Bentra-stored workflows save the draft (then publish_version); repo-backed ones get a
 pull request against the tracked branch, which someone must merge.
 
+### GitHub Actions steps
+A step can trigger a GitHub Actions workflow instead of running bash. It passes only when the
+GitHub run concludes `success` (needs runner 0.11.0+ and a repo-backed workflow: it uses the
+workflow's GitHub connector, which needs Actions: write, and the target repo must belong to
+the connector's owner).
+
+    steps:
+      - name: "Deploy"
+        github_workflow_dispatch:
+          repo: acme/platform
+          workflow: deploy.yml      # must have `on: workflow_dispatch`
+          ref: main
+          inputs: bentra.form_payload
+
+`inputs` is one of:
+- `bentra.form_payload`: the whole form as one JSON input. The GitHub workflow declares
+  `bentra_form_payload` (type string) and reads `fromJSON(inputs.bentra_form_payload).form.<id>`.
+- a list of form field ids, e.g. `[environment, region]`: each becomes a GitHub input of the
+  same name, which the GitHub workflow must declare (at most 25; lists comma-joined).
+- omitted: no inputs.
+Password fields are never sent. Optional: `wait: false` (pass once dispatched),
+`timeout_minutes` (1-360). In the GitHub workflow, pass values to `run:` through `env:`, never
+`${{ }}` inside the script.
+
 ## 4. Who approves (request workflows)
 - update_workflow_settings(require_approvers=true, required_approvals=N): N approvals needed.
 - add_approver(user=... | group=...) for each designated approver. Groups stay live.

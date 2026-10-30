@@ -64,6 +64,8 @@ exactly their permissions: if a call is refused, tell the user what access they 
             set -e
             echo "$BUCKET_NAME"
   Python dependencies go in `requirements.txt`.
+- A step can instead trigger a GitHub Actions workflow and wait for it (runner 0.11.0+); see
+  "GitHub Actions steps" in `bentra://guides/create-workflow`. Password fields are never sent.
 - Request workflows also have `.bento/form/form.yml`. Read the `bentra://schemas/form` resource
   before writing it: it is the exact JSON schema Bentra validates against. Each form field's
   `id` reaches the steps as an UPPER_CASE environment variable (lists comma-joined, booleans

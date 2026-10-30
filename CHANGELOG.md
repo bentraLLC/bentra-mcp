@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- Server instructions and the `create-workflow` guide describe the `github_workflow_dispatch`
+  step (trigger a GitHub Actions workflow and wait for it; runner 0.11.0+), its two `inputs`
+  shapes and the receiving workflow's contract.
 - Connectors and variable collections have maintainers (users and groups) who manage them,
   and a list of workspaces that can use them (or every workspace). Payloads carry
   `visibility`, `shared_with` and `maintainers`. Needs Bentra with resource maintainers.
