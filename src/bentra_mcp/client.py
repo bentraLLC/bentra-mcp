@@ -11,7 +11,7 @@ from .auth import RateLimiter
 from .config import ORG_SLUG, Config
 from .credentials import Credentials
 
-USER_AGENT = "bentra-mcp/0.4.0"
+USER_AGENT = "bentra-mcp/0.5.0"
 
 
 def _detail(response: httpx2.Response) -> str:
