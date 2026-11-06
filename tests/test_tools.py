@@ -383,6 +383,25 @@ CASES = [
         {},
         {"icon": "database"},
     ),
+    (
+        "update_workflow_settings",
+        {
+            "workflow_id": WF,
+            "form_theme": "emerald",
+            "form_background": "gradient",
+            "form_surface": "tinted",
+            "form_decoration": "subtle",
+        },
+        "PATCH",
+        f"workflows/{WF}/settings/",
+        {},
+        {
+            "form_theme": "emerald",
+            "form_background": "gradient",
+            "form_surface": "tinted",
+            "form_decoration": "subtle",
+        },
+    ),
     ("list_approvers", {"workflow_id": WF}, "GET", f"workflows/{WF}/approvers/", {}, None),
     (
         "add_approver",

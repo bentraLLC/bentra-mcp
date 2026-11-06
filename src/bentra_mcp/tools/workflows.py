@@ -207,6 +207,25 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 "want done, independent of the icon."
             ),
         ] = None,
+        form_theme: Annotated[
+            Literal["brand", "emerald", "lavender", "neutral"] | None,
+            Field(
+                description="How the form looks. brand follows the org's portal colour, or is "
+                "Bentra Blue when the org has none."
+            ),
+        ] = None,
+        form_background: Annotated[
+            Literal["default", "tinted", "gradient"] | None,
+            Field(description="The form page's background, in the theme's colours."),
+        ] = None,
+        form_surface: Annotated[
+            Literal["white", "tinted"] | None,
+            Field(description="The form container: plain, or tinted with the theme's colour."),
+        ] = None,
+        form_decoration: Annotated[
+            Literal["none", "subtle"] | None,
+            Field(description="subtle adds a faint gradient glow behind the form."),
+        ] = None,
         require_approvers: bool | None = None,
         required_approvals: Annotated[int | None, Field(ge=1, le=20)] = None,
         auto_deploy_on_approval: bool | None = None,
@@ -233,6 +252,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 "portal_enabled": portal_enabled,
                 "icon": icon,
                 "category": category,
+                "form_theme": form_theme,
+                "form_background": form_background,
+                "form_surface": form_surface,
+                "form_decoration": form_decoration,
                 "require_approvers": require_approvers,
                 "required_approvals": required_approvals,
                 "auto_deploy_on_approval": auto_deploy_on_approval,
