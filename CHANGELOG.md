@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+- Repository workflows are set up with a working directory instead of file paths.
+  `create_workflow` takes `working_directory`; `workflow_file_path`, `form_file_path` and
+  `readme_path` are removed from `create_workflow` and `update_workflow`. Bentra finds
+  `workflow.yml`, `form.yml` and `README.md` by name in that folder, steps start there, and the
+  whole repository is available to them. Bentra-stored workflows keep their files at the top
+  level (`workflow.yml`, `form.yml`) instead of under `.bento/`. Instructions and the
+  `create-workflow` guide describe the layout. Needs Bentra with working directories.
 - Workflow roles are `editor` and `admin` (Bentra's `reader` and `writer` are gone; everyone in
   a workspace can view and submit). `grant_workflow_role` and `change_workflow_role` accept
   only those two, and the user or group must be in the workflow's workspace.

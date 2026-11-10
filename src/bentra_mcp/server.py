@@ -55,7 +55,9 @@ exactly their permissions: if a call is refused, tell the user what access they 
 - A workflow is `request` (people submit a form, optionally approved before it runs) or `job`
   (run manually, by API, or on a schedule). Its files are stored in Bentra or read from a
   repository (create_workflow with `repository`).
-- Steps live in `.bento/workflow/workflow.yml`; each step's `run` is executed with bash:
+- Steps live in `workflow.yml`; each step's `run` is executed with bash, starting in the
+  workflow's working directory (the repository folder set on the workflow; the top level for
+  Bentra-stored files):
       name: "..."
       steps:
         - name: "Step name"
@@ -66,7 +68,7 @@ exactly their permissions: if a call is refused, tell the user what access they 
   Python dependencies go in `requirements.txt`.
 - A step can instead trigger a GitHub Actions workflow and wait for it (runner 0.11.0+); see
   "GitHub Actions steps" in `bentra://guides/create-workflow`. Password fields are never sent.
-- Request workflows also have `.bento/form/form.yml`. Read the `bentra://schemas/form` resource
+- Request workflows also have `form.yml` next to it. Read the `bentra://schemas/form` resource
   before writing it: it is the exact JSON schema Bentra validates against. Each form field's
   `id` reaches the steps as an UPPER_CASE environment variable (lists comma-joined, booleans
   `true`/`false`), and all answers are in `bento_inputs.json`.
@@ -115,8 +117,8 @@ Work through it in this order, checking with me before each change:
 2. Ask what the form must collect (field, type, required, allowed values), who should approve
    submissions (if anyone), and what the steps must do, until nothing is ambiguous.
 3. Read the bentra://schemas/form resource. Draft form.yml and workflow.yml and show them to me.
-4. After I agree: create_workflow (type `request`), update_file for `.bento/form/form.yml` and
-   `.bento/workflow/workflow.yml`, add any variables, then publish_version.
+4. After I agree: create_workflow (type `request`), update_file for `form.yml` and
+   `workflow.yml`, add any variables, then publish_version.
 5. Apply approval and intake settings with update_workflow_settings.
 6. Summarize what was created and how to submit the form.
 """
@@ -185,7 +187,7 @@ def build_server(config: Config, client: BentraClient | None = None) -> MCPServe
         "bentra://schemas/form",
         name="form-schema",
         title="Bentra form.yml JSON schema",
-        description="JSON Schema (draft 2020-12) that .bento/form/form.yml must satisfy.",
+        description="JSON Schema (draft 2020-12) that form.yml must satisfy.",
         mime_type="application/schema+json",
     )
     async def form_schema() -> str:

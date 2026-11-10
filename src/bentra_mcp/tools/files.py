@@ -1,4 +1,5 @@
-"""Files of local workflows (stored in Bentra, not a Git repo) and their published versions."""
+"""Files of workflows stored in Bentra, every workflow's published versions, and syncing a
+repository workflow's versions from its repository."""
 
 from typing import Annotated, Any
 
@@ -8,10 +9,14 @@ from ..client import BentraClient
 from . import Org, ToolSpec, destructive, read, uid, write
 
 WorkflowId = Annotated[str, Field(description="UUID of a workflow whose files live in Bentra.")]
+AnyWorkflowId = Annotated[str, Field(description="UUID of a workflow.")]
+RepoWorkflowId = Annotated[
+    str, Field(description="UUID of a workflow whose files are read from a repository.")
+]
 FilePath = Annotated[
     str,
     Field(
-        description="Relative path such as `.bento/workflow/workflow.yml` or `src/main.py`. "
+        description="Relative path such as `workflow.yml`, `form.yml` or `src/main.py`. "
         "Allowed extensions: .py .js .sh .yml .yaml .txt .json .md .cfg .toml .ini"
     ),
 ]
@@ -62,8 +67,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Delete a file from the draft. Required files can't be deleted."""
         return await client.delete(org, f"{base(workflow_id)}/files/content/", path=path)
 
-    async def list_versions(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
-        """Published versions, newest first; `is_active` marks the one that runs."""
+    async def list_versions(workflow_id: AnyWorkflowId, org: Org = None) -> dict[str, Any]:
+        """Published versions, newest first; `is_active` marks the one that runs. A repository
+        workflow's versions carry the `commit_sha` they were published from."""
         return await client.get(org, f"{base(workflow_id)}/versions/")
 
     async def publish_version(
@@ -78,15 +84,29 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.post(org, f"{base(workflow_id)}/versions/", {"label": label})
 
     async def activate_version(
-        workflow_id: WorkflowId,
+        workflow_id: AnyWorkflowId,
         version_id: Annotated[str, Field(description="`id` from list_versions.")],
         org: Org = None,
     ) -> dict[str, Any]:
         """Make an existing version the one that runs: pin a known-good version or roll back.
-        The draft isn't changed."""
+        The draft isn't changed. On a repository workflow, an older version turns automatic
+        sync off so the next push doesn't undo the rollback; the newest turns it back on."""
         return await client.post(
             org, f"{base(workflow_id)}/versions/{uid(version_id, 'version_id')}/activate/"
         )
+
+    async def get_sync_status(workflow_id: RepoWorkflowId, org: Org = None) -> dict[str, Any]:
+        """How a repository workflow's published version relates to its repository: `state`
+        (synced, pending, syncing, failed, connection_expired), the active version and commit,
+        the last sync time and error, and whether the repo has a newer unpublished commit."""
+        return await client.get(org, f"{base(workflow_id)}/sync/")
+
+    async def sync_workflow(workflow_id: RepoWorkflowId, org: Org = None) -> dict[str, Any]:
+        """Sync a repository workflow from its tracked branch or tag. Bentra does this in the
+        background (call get_sync_status to follow it) and publishes a new version only if the
+        repository changed. Requests already submitted keep the version they were submitted
+        against."""
+        return await client.post(org, f"{base(workflow_id)}/sync/")
 
     return [
         read(list_files),
@@ -97,4 +117,6 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(list_versions),
         destructive(publish_version),
         destructive(activate_version, idempotent=True),
+        read(get_sync_status),
+        write(sync_workflow, idempotent=True),
     ]

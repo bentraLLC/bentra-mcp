@@ -106,7 +106,7 @@ permissions.
   sharing and read grants), `admin` (organization, plan and usage, account organizations, your theme preference, portal branding and logo,
   members, invitations, workspaces, groups). Read tools are marked read-only; deletes,
   overwrites, publishing, archiving, removals and approvals are marked destructive.
-- **Resources**: `bentra://schemas/form`, the JSON schema `.bento/form/form.yml` must satisfy;
+- **Resources**: `bentra://schemas/form`, the JSON schema `form.yml` must satisfy;
   task guides `bentra://guides/create-workflow` (repo or Bentra-stored, version pinning,
   approvers, schedule, portal listing), `bentra://guides/requests` (lifecycle, approvals,
   comments, debugging runs), `bentra://guides/set-up-portal` and

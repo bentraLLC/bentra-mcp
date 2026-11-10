@@ -10,7 +10,6 @@ from ..client import BentraClient
 from . import Org, ToolSpec, destructive, read, uid, write
 
 WorkflowId = Annotated[str, Field(description="Workflow UUID (the `id` from list_workflows).")]
-RepoPath = Annotated[str | None, Field(description="Path relative to the repository root.")]
 
 
 class Tag(BaseModel):
@@ -38,7 +37,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def get_workflow(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Get one workflow: name, slug, type, status, workspace, owner, tags, runner pool and
-        `source` (local, or the repository with its branch or pinned tag and file paths)."""
+        `source` (local, or the repository with its branch or pinned tag and working directory)."""
         return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/")
 
     async def create_workflow(
@@ -63,19 +62,24 @@ def build(client: BentraClient) -> list[ToolSpec]:
         tag: Annotated[
             str | None, Field(description="Pin a tag (a fixed version) instead of a branch.")
         ] = None,
-        workflow_file_path: RepoPath = None,
-        form_file_path: RepoPath = None,
+        working_directory: Annotated[
+            str | None,
+            Field(description="Folder in the repository that holds this workflow's `workflow.yml`, "
+                  "`form.yml` and `README.md` (`.yaml` works too), e.g. `inventory`. Steps start "
+                  "there and can reach the rest of the repo (`../tools`). \"\" is the repo root."),
+        ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
         """Create a workflow. You become its admin.
 
         Without `repository` the files are stored in Bentra: it starts with starter files
-        (`.bento/workflow/workflow.yml`, `requirements.txt`, plus `.bento/form/form.yml` for
-        request workflows) and a published v1; edit them, then publish_version.
+        (`workflow.yml`, `requirements.txt`, plus `form.yml` for request workflows) and a
+        published v1; edit them, then publish_version.
 
-        With `repository` (and `connector_id`) Bentra reads `.bento/workflow/workflow.yml` and
-        `.bento/form/form.yml` from that repo, at `branch` or pinned `tag`. Many workflows may
-        share one repository. Find connectors, repos and tags with list_connectors,
+        With `repository` (and `connector_id`) Bentra finds `workflow.yml`, `form.yml` (request
+        workflows) and `README.md` by name in `working_directory` of that repo, at `branch` or
+        pinned `tag`. There are no file paths to set. Many workflows may share one repository,
+        one folder each. Find connectors, repos and tags with list_connectors,
         list_repositories and list_repository_refs."""
         body: dict[str, Any] = {
             "workspace": workspace,
@@ -93,8 +97,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 "repository": repository,
                 "branch": branch,
                 "tag": tag,
-                "workflow_file_path": workflow_file_path,
-                "form_file_path": form_file_path,
+                "working_directory": working_directory,
             }
             body["source"] = {k: v for k, v in source.items() if v is not None}
         return await client.post(org, "workflows/", body)
@@ -115,14 +118,23 @@ def build(client: BentraClient) -> list[ToolSpec]:
         connector_id: Annotated[str | None, Field(description="Switch VCS connector.")] = None,
         branch: Annotated[str | None, Field(description="Track this branch.")] = None,
         tag: Annotated[str | None, Field(description="Pin this tag (a fixed version).")] = None,
-        workflow_file_path: RepoPath = None,
-        readme_path: RepoPath = None,
-        form_file_path: RepoPath = None,
+        tag_pattern: Annotated[
+            str | None,
+            Field(description="Follow the highest semantic-version tag matching a glob, e.g. "
+                  "`v*` (pre-releases only if the pattern has a `-`)."),
+        ] = None,
+        working_directory: Annotated[
+            str | None,
+            Field(description="Folder in the repository that holds this workflow's `workflow.yml`, "
+                  "`form.yml` and `README.md` (`.yaml` works too), e.g. `inventory`. Steps start "
+                  "there and can reach the rest of the repo (`../tools`). \"\" is the repo root."),
+        ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
         """Change a workflow's name, description, tags or runner pool, and for repo-backed
-        workflows its connector, tracked branch or pinned tag, and file paths. Only what you
-        pass changes. Returns the workflow with its `source`."""
+        workflows its connector, tracked branch, pinned tag or tag pattern and working
+        directory. Only what you pass changes; a source change queues a sync (see
+        get_sync_status). Returns the workflow with its `source`."""
         body: dict[str, Any] = {
             k: v for k, v in {"name": name, "description": description}.items() if v is not None
         }
@@ -138,9 +150,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 "connector_id": connector_id and uid(connector_id, "connector_id"),
                 "branch": branch,
                 "tag": tag,
-                "workflow_file_path": workflow_file_path,
-                "readme_path": readme_path,
-                "form_file_path": form_file_path,
+                "tag_pattern": tag_pattern,
+                "working_directory": working_directory,
             }.items()
             if v is not None
         }

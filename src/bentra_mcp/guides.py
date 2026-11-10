@@ -13,15 +13,25 @@ CREATE_WORKFLOW = """\
 - **Stored in Bentra** (create_workflow without `repository`): starter files and a published v1
   are created for you. Edit them with update_file, then publish_version. The version that runs
   is the published one.
-- **A repository** (create_workflow with `repository` and `connector_id`): Bentra reads
-  `.bento/workflow/workflow.yml` (and `.bento/form/form.yml` for request workflows) from the
-  repo. Any number of workflows can share one repository, each with its own paths
-  (`workflow_file_path`, `form_file_path`).
+- **A repository** (create_workflow with `repository` and `connector_id`): set
+  `working_directory` to the folder that holds the workflow (omit it for the repo root). Bentra
+  finds the files there by name: `workflow.yml`, `form.yml` for request workflows, and an
+  optional `README.md` (`.yaml`, `WORKFLOW.*` / `FORM.*` and `readme.md` are accepted; two
+  names for the same file fail the sync). There are no file paths to configure. Any number of
+  workflows can share one repository, one folder each:
+      inventory/workflow.yml   inventory/form.yml   inventory/README.md
+      release/workflow.yml     release/form.yml
+      tools/common.sh
+  Steps start in the working directory and the whole repository is there, so a step in
+  `inventory` can run `../tools/common.sh`. Bentra publishes the repo as versions in the
+  background (v1 right after create_workflow; get_sync_status to follow it, sync_workflow to
+  pull new commits). Runs use the published version, never the live repo, and a submitted
+  request keeps the version it was submitted against.
   1. list_connectors. If there is none, the user adds one in Settings -> Connectors (it needs a
      token, which never goes through chat).
   2. list_repositories(connector_id, query=...) to find `owner/repo`.
-  3. list_repository_refs to choose a `branch` to track (latest commit on every run) or a `tag`
-     to pin (a fixed version; move it later with update_workflow(tag=...)).
+  3. list_repository_refs to choose a `branch` to track (each sync publishes its latest
+     commit) or a `tag` to pin (move it later with update_workflow(tag=...)).
 
 ## 3. Steps and form
 workflow.yml:
