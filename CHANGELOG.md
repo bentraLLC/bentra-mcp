@@ -1,6 +1,14 @@
 # Changelog
 
 ## [Unreleased]
+- Workflow roles are `editor` and `admin` (Bentra's `reader` and `writer` are gone; everyone in
+  a workspace can view and submit). `grant_workflow_role` and `change_workflow_role` accept
+  only those two, and the user or group must be in the workflow's workspace.
+- `update_approver` is removed and `add_approver` no longer takes `is_required`: Bentra dropped
+  the flag, which never affected approval. Workflow admins, workspace owners and org admins
+  can approve without being listed.
+- `share_form_with_workspace` no longer takes `permission`: sharing grants submitting and
+  viewing runs, never editing. Needs Bentra with workspace RBAC.
 
 ## [0.5.0] - 2026-10-31
 - Server instructions and the `create-workflow` guide describe the `github_workflow_dispatch`

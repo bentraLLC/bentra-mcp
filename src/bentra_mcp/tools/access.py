@@ -12,7 +12,10 @@ from .workflows import WorkflowId
 
 User = Annotated[str | None, Field(description="Username or email of an organization member.")]
 Group = Annotated[str | None, Field(description="Group name (or id).")]
-Role = Annotated[str, Field(description="Workflow role, e.g. reader, writer or admin.")]
+Role = Annotated[
+    Literal["editor", "admin"],
+    Field(description="Workflow role: editor (everything but assigning roles) or admin."),
+]
 PermissionId = Annotated[
     str,
     Field(
@@ -34,36 +37,21 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def list_approvers(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Designated approvers of a request workflow: users, groups, and group members.
-        How many approvals a request needs is `required_approvals` in the settings."""
+        How many approvals a request needs is `required_approvals` in the settings. Workflow
+        admins, workspace owners and org admins can also approve; they aren't listed."""
         return await client.get(org, path(workflow_id, "approvers/"))
 
     async def add_approver(
         workflow_id: WorkflowId,
         user: User = None,
         group: Group = None,
-        is_required: Annotated[
-            bool, Field(description="Whether this approver's approval is required.")
-        ] = True,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Make a user or a group a designated approver. A group stays live: whoever is in it
-        when a request is submitted can approve. To require approval at all, also set
+        """Make a user or a group a designated approver. Users must be in the workflow's
+        workspace (or be portal requesters); groups must have access to it. A group stays
+        live: whoever is in it can approve. To require approval at all, also set
         require_approvers (and required_approvals) with update_workflow_settings."""
-        body = {**_one_of(user, group), "is_required": is_required}
-        return await client.post(org, path(workflow_id, "approvers/"), body)
-
-    async def update_approver(
-        workflow_id: WorkflowId,
-        approver_id: Annotated[str, Field(description="`id` from list_approvers (user or group).")],
-        is_required: bool,
-        org: Org = None,
-    ) -> dict[str, Any]:
-        """Change whether an approver's approval is required."""
-        return await client.patch(
-            org,
-            path(workflow_id, f"approvers/{uid(approver_id, 'approver_id')}/"),
-            {"is_required": is_required},
-        )
+        return await client.post(org, path(workflow_id, "approvers/"), _one_of(user, group))
 
     async def remove_approver(
         workflow_id: WorkflowId,
@@ -87,8 +75,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         group: Group = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Give a user or group a role on the workflow (reader: view; writer: edit and run;
-        admin: everything, including access)."""
+        """Give a user or group a role on the workflow (editor: everything except assigning
+        roles; admin: everything). Everyone in the workspace can already view and submit, so
+        there is no view role. The user or group must be in the workflow's workspace."""
         body = {**_one_of(user, group), "role": role}
         return await client.post(org, path(workflow_id, "permissions/"), body)
 
@@ -123,15 +112,13 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def share_form_with_workspace(
         workflow_id: WorkflowId,
         workspace: Annotated[str, Field(description="Workspace slug.")],
-        permission: Literal["viewer", "editor"] = "viewer",
         org: Org = None,
     ) -> dict[str, Any]:
-        """Share the form with another workspace. Takes effect while form_visibility is
-        `selected_workspaces` (set it with update_workflow_settings)."""
+        """Share the form with another workspace: its members can submit it and see its runs,
+        but only the workflow's own workspace can edit it. Takes effect while form_visibility
+        is `selected_workspaces` (set it with update_workflow_settings)."""
         return await client.post(
-            org,
-            path(workflow_id, "form-visibility/"),
-            {"workspace": workspace, "permission": permission},
+            org, path(workflow_id, "form-visibility/"), {"workspace": workspace}
         )
 
     async def unshare_form_with_workspace(
@@ -186,7 +173,6 @@ def build(client: BentraClient) -> list[ToolSpec]:
         destructive(remove_notification_recipient, idempotent=True),
         read(list_approvers),
         write(add_approver),
-        write(update_approver, idempotent=True),
         destructive(remove_approver, idempotent=True),
         read(list_workflow_permissions),
         write(grant_workflow_role),

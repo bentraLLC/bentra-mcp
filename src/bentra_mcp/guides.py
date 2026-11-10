@@ -81,7 +81,8 @@ Minimum interval is 5 minutes. manual_trigger_enabled / api_enabled control the 
 
 ## 7. Where it runs and who can change it
 - update_workflow(runner_pool_id=...) to pin a runner pool (list_runner_pools).
-- grant_workflow_role(user|group, role) for reader / writer / admin access.
+- grant_workflow_role(user|group, role) for editor / admin access (everyone in the workspace
+  can already view and submit).
 - Variables: add_workflow_variable, or attach_collection for shared sets. Secrets are
   write-only; let the user enter secret values in Bentra.
 
