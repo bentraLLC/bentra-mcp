@@ -44,11 +44,16 @@ CASES = [
     ),
     (
         "update_workflow_settings",
-        {"workflow_id": WF, "require_approvers": False, "required_approvals": 2},
+        {
+            "workflow_id": WF,
+            "require_approvers": False,
+            "required_approvals": 2,
+            "allow_self_approval": True,
+        },
         "PATCH",
         f"workflows/{WF}/settings/",
         {},
-        {"require_approvers": False, "required_approvals": 2},
+        {"require_approvers": False, "required_approvals": 2, "allow_self_approval": True},
     ),
     (
         "update_workflow_settings",

@@ -245,6 +245,13 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         require_approvers: bool | None = None,
         required_approvals: Annotated[int | None, Field(ge=1, le=20)] = None,
+        allow_self_approval: Annotated[
+            bool | None,
+            Field(
+                description="Let a designated approver approve their own request. Off by "
+                "default: a submitter's approval doesn't count."
+            ),
+        ] = None,
         auto_deploy_on_approval: bool | None = None,
         notify_submission: bool | None = None,
         notify_approval: bool | None = None,
@@ -275,6 +282,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 "form_decoration": form_decoration,
                 "require_approvers": require_approvers,
                 "required_approvals": required_approvals,
+                "allow_self_approval": allow_self_approval,
                 "auto_deploy_on_approval": auto_deploy_on_approval,
                 "notify_submission": notify_submission,
                 "notify_approval": notify_approval,
