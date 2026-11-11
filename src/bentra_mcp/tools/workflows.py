@@ -64,9 +64,11 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         working_directory: Annotated[
             str | None,
-            Field(description="Folder in the repository that holds this workflow's `workflow.yml`, "
-                  "`form.yml` and `README.md` (`.yaml` works too), e.g. `inventory`. Steps start "
-                  "there and can reach the rest of the repo (`../tools`). \"\" is the repo root."),
+            Field(
+                description="Folder in the repository that holds this workflow's `workflow.yml`, "
+                "`form.yml` and `README.md` (`.yaml` works too), e.g. `inventory`. Steps start "
+                'there and can reach the rest of the repo (`../tools`). "" is the repo root.'
+            ),
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
@@ -120,14 +122,18 @@ def build(client: BentraClient) -> list[ToolSpec]:
         tag: Annotated[str | None, Field(description="Pin this tag (a fixed version).")] = None,
         tag_pattern: Annotated[
             str | None,
-            Field(description="Follow the highest semantic-version tag matching a glob, e.g. "
-                  "`v*` (pre-releases only if the pattern has a `-`)."),
+            Field(
+                description="Follow the highest semantic-version tag matching a glob, e.g. "
+                "`v*` (pre-releases only if the pattern has a `-`)."
+            ),
         ] = None,
         working_directory: Annotated[
             str | None,
-            Field(description="Folder in the repository that holds this workflow's `workflow.yml`, "
-                  "`form.yml` and `README.md` (`.yaml` works too), e.g. `inventory`. Steps start "
-                  "there and can reach the rest of the repo (`../tools`). \"\" is the repo root."),
+            Field(
+                description="Folder in the repository that holds this workflow's `workflow.yml`, "
+                "`form.yml` and `README.md` (`.yaml` works too), e.g. `inventory`. Steps start "
+                'there and can reach the rest of the repo (`../tools`). "" is the repo root.'
+            ),
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
