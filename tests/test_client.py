@@ -57,10 +57,18 @@ async def test_rejects_malformed_org(client, bentra):
     assert bentra.calls == []
 
 
-@pytest.mark.parametrize("path", [
-    "workspaces/../workflows/1/", "workspaces/x/./", "workspaces/x?confirm=Acme",
-    "workspaces/x#y", "workspaces/%2e%2e/", "workspaces//x/", "workspaces\\\\x/",
-])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "workspaces/../workflows/1/",
+        "workspaces/x/./",
+        "workspaces/x?confirm=Acme",
+        "workspaces/x#y",
+        "workspaces/%2e%2e/",
+        "workspaces//x/",
+        "workspaces\\\\x/",
+    ],
+)
 async def test_unsafe_paths_never_reach_bentra(client, bentra, path):
     """Audit M40: an argument can't add segments, a query or an encoding to a tool's path."""
     with pytest.raises(ToolError, match="unsafe API path"):
