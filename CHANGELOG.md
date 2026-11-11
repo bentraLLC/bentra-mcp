@@ -1,6 +1,17 @@
 # Changelog
 
 ## [Unreleased]
+- New `modules` toolset for Bentra's module registry: `list_modules`, `get_module`,
+  `list_module_versions`, `get_module_version`, `get_module_action`, `discover_modules`,
+  `register_module`, `update_module`, `update_module_source`, `refresh_module`,
+  `delete_module`, `validate_module`, `publish_module_version`, `get_module_publication`,
+  `list_module_publications`, `set_module_version_status`, and for connections
+  `list_module_connections`, `get_module_connection`, `validate_module_connection`,
+  `create_module_connection`, `update_module_connection`, `delete_module_connection`.
+  Registering or refreshing never publishes; `publish_module_version` does and is marked
+  destructive. Connection secrets can't be set or read here. New resources
+  `bentra://schemas/module` and `bentra://guides/modules`. Scopes: `read:modules`,
+  `manage:modules`, `publish:modules`, `manage:module_connections`. Needs Bentra with modules.
 - Repository workflows are set up with a working directory instead of file paths.
   `create_workflow` takes `working_directory`; `workflow_file_path`, `form_file_path` and
   `readme_path` are removed from `create_workflow` and `update_workflow`. Bentra finds

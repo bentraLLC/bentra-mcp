@@ -52,6 +52,10 @@ each tool needs the scope of the endpoint it calls:
 | `read:runs` / `manage:runs` | Follow runs and read their logs / re-run and cancel them |
 | `trigger:workflow_runs` | Start job workflows |
 | `manage:data_sharing` | Promote or freeze job datasets, change data sharing and read grants |
+| `read:modules` | The module registry: modules, versions, actions, publications, connections (never secret values) |
+| `manage:modules` | Register modules, change their source and details, refresh them |
+| `publish:modules` | Publish immutable module versions, deprecate or revoke them |
+| `manage:module_connections` | Create and change module connections and their sharing (secrets are entered in Bentra) |
 
 ## Local: 2. Add it to your agent
 
@@ -62,7 +66,7 @@ Settings come from environment variables:
 | `BENTRA_URL` | yes | e.g. `https://app.bentralabs.com` |
 | `BENTRA_ORG` | yes | Your organization's ID (Settings → Organization → URL ID; the `<id>` in `/orgs/<id>/`) |
 | `BENTRA_API_TOKEN` | yes | The token from step 1 |
-| `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin` (default: all) |
+| `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin,modules` (default: all) |
 | `BENTRA_READ_ONLY` | no | `true` to expose only read tools |
 
 **Claude Code**
@@ -104,9 +108,12 @@ permissions.
   versions, pinning a version), `variables`, `requests` (submit, follow, comment, update,
   approve/reject), `runs` (including logs), `datasets` (job datasets: promote, freeze, data
   sharing and read grants), `admin` (organization, plan and usage, account organizations, your theme preference, portal branding and logo,
-  members, invitations, workspaces, groups). Read tools are marked read-only; deletes,
+  members, invitations, workspaces, groups), `modules` (the module registry: discover,
+  register, refresh, validate, publish and deprecate modules, and their connections).
+  Read tools are marked read-only; deletes,
   overwrites, publishing, archiving, removals and approvals are marked destructive.
 - **Resources**: `bentra://schemas/form`, the JSON schema `form.yml` must satisfy;
+  `bentra://schemas/module` for a module's `module.yaml`; `bentra://guides/modules`;
   task guides `bentra://guides/create-workflow` (repo or Bentra-stored, version pinning,
   approvers, schedule, portal listing), `bentra://guides/requests` (lifecycle, approvals,
   comments, debugging runs), `bentra://guides/set-up-portal` and

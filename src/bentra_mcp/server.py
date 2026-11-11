@@ -25,6 +25,7 @@ from .tools import (
     admin,
     datasets,
     files,
+    modules,
     org,
     read,
     requests,
@@ -44,6 +45,7 @@ TOOLSET_BUILDERS = {
     "runs": runs.build,
     "datasets": datasets.build,
     "admin": admin.build,
+    "modules": modules.build,
 }
 
 INSTRUCTIONS = """\
@@ -85,6 +87,10 @@ exactly their permissions: if a call is refused, tell the user what access they 
   `bentra://guides/requests`: submit, follow, approve, comment, debug a run.
   `bentra://guides/set-up-portal`: brand the request portal and publish forms to it.
   `bentra://guides/administration`: members, invitations, workspaces, groups.
+  `bentra://guides/modules`: register, validate, publish and use modules and connections.
+- Modules are reusable packages of actions a workflow step calls with `module:`. Registering
+  or refreshing one never publishes it; publish_module_version does, and a published version
+  can never be changed. `bentra://schemas/module` is the schema for `module.yaml`.
 - Before creating or changing anything, confirm the plan with the user.
 """
 
@@ -197,6 +203,22 @@ def build_server(config: Config, client: BentraClient | None = None) -> MCPServe
             orgs = await client.credentials.organizations()
             org = orgs[0]["slug"] if orgs else None
         return json.dumps(await client.get(org, "schemas/form/"), indent=2)
+
+    if "modules" in config.toolsets:
+
+        @server.resource(
+            "bentra://schemas/module",
+            name="module-schema",
+            title="Bentra module.yaml JSON schema",
+            description="JSON Schema (draft 2020-12) that a module's module.yaml must satisfy.",
+            mime_type="application/schema+json",
+        )
+        async def module_schema() -> str:
+            org = client.credentials.default_org()
+            if org is None:
+                orgs = await client.credentials.organizations()
+                org = orgs[0]["slug"] if orgs else None
+            return json.dumps(await client.get(org, "schemas/module/"), indent=2)
 
     if not config.read_only and {"workflows", "files"} <= set(config.toolsets):
 

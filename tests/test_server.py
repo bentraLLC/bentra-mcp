@@ -76,3 +76,32 @@ async def test_create_request_workflow_prompt(server):
     text = result.messages[0].content.text
     assert "make S3 buckets" in text
     assert "bentra://schemas/form" in text
+
+
+async def test_modules_toolset(config, client):
+    server = build_server(replace(config, toolsets=("modules",)), client)
+    tools = await tool_map(server)
+    assert {
+        "list_modules",
+        "register_module",
+        "refresh_module",
+        "publish_module_version",
+        "create_module_connection",
+    } <= set(tools)
+    # Publishing and revoking are deliberate: marked destructive. Refresh is not.
+    assert tools["publish_module_version"].annotations.destructive_hint is True
+    assert tools["set_module_version_status"].annotations.destructive_hint is True
+    assert tools["refresh_module"].annotations.destructive_hint is False
+    assert "Never publishes" in tools["refresh_module"].description
+    read_only = build_server(replace(config, toolsets=("modules",), read_only=True), client)
+    assert "publish_module_version" not in await tool_map(read_only)
+    assert "list_modules" in await tool_map(read_only)
+
+
+async def test_module_schema_and_guide_resources(server, bentra):
+    bentra.body = {"title": "Bentra module manifest", "type": "object"}
+    contents = list(await server.read_resource("bentra://schemas/module"))
+    assert "Bentra module manifest" in contents[0].content
+    assert bentra.last.url.path == "/orgs/acme/api/v1/schemas/module/"
+    guide = list(await server.read_resource("bentra://guides/modules"))
+    assert "publish_module_version" in guide[0].content

@@ -16,6 +16,7 @@ CON = "66666666-6666-6666-6666-666666666666"
 ITEM = "77777777-7777-7777-7777-777777777777"
 POOL = "88888888-8888-8888-8888-888888888888"
 GRP = "99999999-9999-9999-9999-999999999999"
+MOD = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 API = "/orgs/acme/api/v1/"
 
 CASES = [
@@ -736,6 +737,204 @@ CASES = [
         {},
         None,
     ),
+    (
+        "list_modules",
+        {"query": "terra", "category": "cloud"},
+        "GET",
+        "modules/",
+        {"q": "terra", "category": "cloud", "status": "active", "page": "1"},
+        None,
+    ),
+    ("get_module", {"module_id": MOD}, "GET", f"modules/{MOD}/", {}, None),
+    (
+        "list_module_versions",
+        {"module_id": MOD},
+        "GET",
+        f"modules/{MOD}/versions/",
+        {"page_size": "100"},
+        None,
+    ),
+    (
+        "get_module_version",
+        {"module_id": MOD, "version": "1.2.0"},
+        "GET",
+        f"modules/{MOD}/versions/1.2.0/",
+        {},
+        None,
+    ),
+    (
+        "get_module_action",
+        {"module_id": MOD, "version": "1.2.0", "action": "start_run"},
+        "GET",
+        f"modules/{MOD}/versions/1.2.0/actions/start_run/",
+        {},
+        None,
+    ),
+    (
+        "discover_modules",
+        {"connector_id": CON, "repository": "acme/platform", "ref": "main"},
+        "POST",
+        "modules/discover/",
+        {},
+        {"connector_id": CON, "repository": "acme/platform", "ref": "main", "ref_type": "branch"},
+    ),
+    (
+        "discover_modules",
+        {
+            "connector_id": CON,
+            "repository": "acme/platform",
+            "ref": "v1",
+            "ref_type": "tag",
+            "working_directory": "terraform-cloud",
+        },
+        "POST",
+        "modules/discover/",
+        {},
+        {
+            "connector_id": CON,
+            "repository": "acme/platform",
+            "ref": "v1",
+            "ref_type": "tag",
+            "working_directory": "terraform-cloud",
+        },
+    ),
+    (
+        "register_module",
+        {
+            "connector_id": CON,
+            "repository": "acme/platform",
+            "ref": "main",
+            "working_directory": "terraform-cloud",
+            "category": "cloud",
+        },
+        "POST",
+        "modules/",
+        {},
+        {
+            "connector_id": CON,
+            "repository": "acme/platform",
+            "ref": "main",
+            "ref_type": "branch",
+            "working_directory": "terraform-cloud",
+            "category": "cloud",
+        },
+    ),
+    (
+        "update_module",
+        {"module_id": MOD, "status": "archived"},
+        "PATCH",
+        f"modules/{MOD}/",
+        {},
+        {"status": "archived"},
+    ),
+    (
+        "update_module_source",
+        {"module_id": MOD, "ref": "release", "working_directory": ""},
+        "PATCH",
+        f"modules/{MOD}/source/",
+        {},
+        {"ref": "release", "working_directory": ""},
+    ),
+    ("refresh_module", {"module_id": MOD}, "POST", f"modules/{MOD}/refresh/", {}, {}),
+    ("delete_module", {"module_id": MOD}, "DELETE", f"modules/{MOD}/", {}, None),
+    (
+        "validate_module",
+        {"module_id": MOD},
+        "POST",
+        f"modules/{MOD}/publications/",
+        {},
+        {"version": "0.0.0", "dry_run": True},
+    ),
+    (
+        "publish_module_version",
+        {"module_id": MOD, "version": "1.2.0", "expected_sha": "a" * 40, "release_notes": "x"},
+        "POST",
+        f"modules/{MOD}/publications/",
+        {},
+        {"version": "1.2.0", "expected_sha": "a" * 40, "release_notes": "x"},
+    ),
+    (
+        "get_module_publication",
+        {"module_id": MOD, "publication_id": ITEM},
+        "GET",
+        f"modules/{MOD}/publications/{ITEM}/",
+        {},
+        None,
+    ),
+    (
+        "list_module_publications",
+        {"module_id": MOD},
+        "GET",
+        f"modules/{MOD}/publications/",
+        {"page_size": "100"},
+        None,
+    ),
+    (
+        "set_module_version_status",
+        {"module_id": MOD, "version": "1.2.0", "change": "revoke", "message": "Leaked key"},
+        "POST",
+        f"modules/{MOD}/versions/1.2.0/revoke/",
+        {},
+        {"message": "Leaked key"},
+    ),
+    (
+        "list_module_connections",
+        {"module": "terraform-cloud", "workspace": "default"},
+        "GET",
+        "module-connections/",
+        {"module": "terraform-cloud", "workspace": "default", "page_size": "100"},
+        None,
+    ),
+    (
+        "get_module_connection",
+        {"connection_id": ITEM},
+        "GET",
+        f"module-connections/{ITEM}/",
+        {},
+        None,
+    ),
+    (
+        "validate_module_connection",
+        {"connection_id": ITEM, "version": "1.2.0"},
+        "GET",
+        f"module-connections/{ITEM}/validate/",
+        {"version": "1.2.0"},
+        None,
+    ),
+    (
+        "create_module_connection",
+        {
+            "module_id": MOD,
+            "name": "terraform-production",
+            "workspaces": ["default"],
+            "config": {"organization": "acme"},
+        },
+        "POST",
+        "module-connections/",
+        {},
+        {
+            "module_id": MOD,
+            "name": "terraform-production",
+            "workspaces": ["default"],
+            "config": {"organization": "acme"},
+        },
+    ),
+    (
+        "update_module_connection",
+        {"connection_id": ITEM, "config": {"base_url": None}},
+        "PATCH",
+        f"module-connections/{ITEM}/",
+        {},
+        {"config": {"base_url": None}},
+    ),
+    (
+        "delete_module_connection",
+        {"connection_id": ITEM},
+        "DELETE",
+        f"module-connections/{ITEM}/",
+        {},
+        None,
+    ),
 ]
 
 
@@ -826,3 +1025,21 @@ async def test_logo_upload_validates_before_calling_bentra(server, bentra):
                 "upload_portal_logo", {"image_base64": image, "image_format": "png"}
             )
     assert bentra.calls == []
+
+
+async def test_module_tools_validate_before_calling_bentra(server, bentra):
+    with pytest.raises(ToolError, match="module_id must be a UUID"):
+        await server.call_tool("get_module", {"module_id": "../settings"})
+    with pytest.raises(ToolError):
+        await server.call_tool(
+            "publish_module_version", {"module_id": MOD, "version": "1.2.0/../x"}
+        )
+    with pytest.raises(ToolError, match="at least one"):
+        await server.call_tool("update_module", {"module_id": MOD})
+    assert bentra.calls == []
+
+
+async def test_connection_tools_cannot_send_secrets(server):
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    for name in ("create_module_connection", "update_module_connection"):
+        assert "secrets" not in tools[name].input_schema["properties"]

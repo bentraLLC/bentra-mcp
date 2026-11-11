@@ -175,9 +175,83 @@ Needs the matching admin rights; a refused call means the user lacks them.
   Point the user to Bentra's Settings pages.
 """
 
+MODULES = """\
+# Modules
+
+A module is a reusable package of actions (e.g. terraform-cloud: create_workspace,
+start_run) that workflow steps call. It lives in a repository folder with a `module.yaml`,
+is registered in the organization's private registry, and is released as immutable versions.
+Read `bentra://schemas/module` before writing a `module.yaml`.
+
+## Rules to keep straight
+- Registering, refreshing or changing a module's source never publishes. Only
+  publish_module_version creates a version, and it is a deliberate step: confirm the version
+  number with the user.
+- A published version can never be changed. Fixing something means publishing a new version.
+- Workflows pin an exact version. Publishing a newer one changes nothing for them.
+- A module never holds credentials. A connection does, and its secret values are entered in
+  Bentra, not here.
+
+## Register a module
+1. list_connectors, list_repositories, list_repository_refs to find the repository and ref.
+2. discover_modules lists every folder with a module.yaml. Call it again with
+   `working_directory` to see that folder's manifest and `issues`.
+3. register_module with that `working_directory`. The module takes its name from
+   `metadata.name`. An invalid source is refused with `issues`: each has a file, line,
+   message and hint. Fix them in the repository and try again.
+
+## Validate and publish
+1. After the source changes in the repository: refresh_module, then read
+   `source.validation_state` and `source.issues`.
+2. validate_module runs the full publication checks without publishing. Poll
+   get_module_publication: `validated` (maybe with warnings) or `failed` with issues.
+3. publish_module_version with an exact version (MAJOR.MINOR.PATCH; the first can be 0.1.0 or
+   1.0.0). Pass `expected_sha` (the `source.source_sha` you reviewed) so a later push can't
+   slip in. Poll get_module_publication until `published` or `failed`.
+4. A removed action or a new required input is a breaking change: suggest a major version.
+5. set_module_version_status deprecates a version (still runs) or revokes it (stops every
+   workflow pinning it, permanent).
+
+## Connections
+- get_module_version shows the fields a module declares under `connection.fields`.
+- create_module_connection sets the non-secret ones and shares it with workspaces. `missing`
+  lists required fields still unset; ask the user to enter secrets in Bentra (Modules ->
+  Connections), then validate_module_connection.
+
+## Use a module in a workflow
+Read get_module_action for the action's input schema, then add a step to `workflow.yml`:
+
+    steps:
+      - id: workspace
+        name: Create workspace
+        module:
+          name: terraform-cloud
+          version: "1.2.0"              # exact and quoted
+          action: create_workspace
+          connection: terraform-production
+          inputs:
+            name: ${{ inputs.workspace_name }}
+      - name: Start run
+        module:
+          name: terraform-cloud
+          version: "1.2.0"
+          action: start_run
+          connection: terraform-production
+          inputs:
+            workspace_id: ${{ steps.workspace.outputs.workspace_id }}
+
+- A step has `module` or `run`, not both. `id` is needed to read a step's outputs later.
+- Expressions work only inside `module.inputs`: `steps.<id>.outputs.<name>` (an earlier module
+  step), `inputs.<form field id>`, `vars.<VARIABLE>`.
+- The connection must be shared with the workflow's workspace.
+- publish_version checks all of this and refuses with the step and line when something is
+  wrong.
+"""
+
 GUIDES = {
     "create-workflow": ("Set up a workflow", CREATE_WORKFLOW),
     "requests": ("Work with requests", REQUESTS),
     "set-up-portal": ("Set up the request portal", SET_UP_PORTAL),
     "administration": ("Administer an organization", ADMINISTRATION),
+    "modules": ("Build, publish and use modules", MODULES),
 }
