@@ -554,8 +554,8 @@ CASES = [
         {"confirm": "Acme"},
         "DELETE",
         "organization/",
-        {"confirm": "Acme"},
-        None,
+        {},
+        {"confirm": "Acme"},  # in the body: Bentra no longer reads it from the URL
     ),
     (
         "update_organization",

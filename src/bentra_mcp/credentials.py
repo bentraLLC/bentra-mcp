@@ -33,6 +33,8 @@ class Credentials(Protocol):
 
     def caller(self) -> str: ...
 
+    def forget(self, org: str) -> None: ...
+
 
 class StaticCredentials:
     def __init__(self, config: Config):
@@ -54,6 +56,9 @@ class StaticCredentials:
 
     def caller(self) -> str:
         return "local"
+
+    def forget(self, org: str) -> None:
+        """A static token can't be refreshed; nothing to drop."""
 
 
 class ExchangedCredentials:
@@ -100,6 +105,16 @@ class ExchangedCredentials:
         expires = _epoch(body.get("expires_at")) or now + REFRESH_MARGIN_SECONDS * 2
         _store(self._tokens, key, (body["token"], expires), now)
         return body["token"]
+
+    def forget(self, org: str) -> None:
+        """Bentra refused the cached token (revoked, its user removed): drop it, so the next
+        call exchanges again instead of replaying it (each replay was a failed sign-in
+        against the server's shared address, audit H9)."""
+        try:
+            _access, sub = self._access()
+        except ToolError:
+            return
+        self._tokens.pop((sub, org), None)
 
     async def organizations(self) -> list[dict[str, str]]:
         access, sub = self._access()

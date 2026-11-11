@@ -20,7 +20,8 @@ LOGO_TYPES = {"png": "image/png", "jpeg": "image/jpeg", "jpg": "image/jpeg", "we
 OrgRole = Literal["owner", "admin", "member", "requester"]
 WorkspaceRole = Literal["owner", "admin", "member"]
 User = Annotated[str, Field(description="Username or email of an organization member.")]
-Workspace = Annotated[str, Field(description="Workspace slug (list_workspaces).")]
+Workspace = Annotated[str, Field(description="Workspace slug (list_workspaces).",
+                                  pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$")]
 GroupId = Annotated[str, Field(description="Group UUID (list_groups).")]
 MemberId = Annotated[str, Field(description="Membership `id` from list_members.")]
 DomainId = Annotated[str, Field(description="Domain `id` from get_sso (starts with org_domain_).")]
@@ -55,7 +56,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Permanently delete the organization and everything in it (workspaces, workflows,
         runs, requests, secrets). Owners only; can't be undone. On a one-organization plan
         this frees the slot to create a new one."""
-        return await client.delete(org, "organization/", confirm=confirm)
+        return await client.delete(org, "organization/", body={"confirm": confirm})
 
     # Plan and account ----------------------------------------------------------------------
 

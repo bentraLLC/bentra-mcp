@@ -2,6 +2,7 @@
 that org's token from the credentials, and turns HTTP failures into ToolErrors that tell the
 model (and the user) what went wrong. Tokens never appear in any message."""
 
+import re
 from typing import Any
 
 import httpx2
@@ -24,6 +25,18 @@ def _detail(response: httpx2.Response) -> str:
             if body.get(key):
                 return str(body[key])
     return str(body)[:300]
+
+
+_UNSAFE_PATH = re.compile(r"[?#%\\]|//")
+
+
+def check_path(url: str) -> None:
+    """Tool paths are built from arguments (a workspace slug, an id): one that adds a
+    segment, a query or an encoding would reach another endpoint than the tool's own, e.g.
+    workspaces/../workflows/<id>/ from delete_workspace (audit M40)."""
+    segments = url.split("/")
+    if _UNSAFE_PATH.search(url) or any(s in (".", "..") for s in segments):
+        raise ToolError(f"Refusing an unsafe API path: {url!r}")
 
 
 def error_for(response: httpx2.Response) -> ToolError:
@@ -104,6 +117,7 @@ class BentraClient:
     ) -> Any:
         if self._limiter is not None:
             self._limiter.check(self.credentials.caller())
+        check_path(url)
         slug = await self.resolve_org(org)
         token = await self.credentials.token_for(slug)
         clean_params = {k: v for k, v in (params or {}).items() if v is not None}
@@ -120,6 +134,8 @@ class BentraClient:
             raise ToolError(f"Bentra at {self._config.url} did not respond in time.") from exc
         except httpx2.RequestError as exc:
             raise ToolError(f"Could not reach Bentra at {self._config.url}.") from exc
+        if response.status_code == 401:
+            self.credentials.forget(slug)
         if response.status_code >= 400:
             raise error_for(response)
         if not response.content:
@@ -144,5 +160,7 @@ class BentraClient:
     async def patch(self, org: str | None, url: str, body: dict[str, Any]) -> Any:
         return await self.request("PATCH", org, url, json=body)
 
-    async def delete(self, org: str | None, url: str, /, **params: Any) -> Any:
-        return await self.request("DELETE", org, url, params=params)
+    async def delete(
+        self, org: str | None, url: str, /, body: dict[str, Any] | None = None, **params: Any
+    ) -> Any:
+        return await self.request("DELETE", org, url, params=params, json=body)
