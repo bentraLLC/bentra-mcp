@@ -178,8 +178,8 @@ Needs the matching admin rights; a refused call means the user lacks them.
 MODULES = """\
 # Modules
 
-A module is a reusable package of actions (e.g. terraform-cloud: create_workspace,
-start_run) that workflow steps call. It lives in one folder of a repository (its working
+A module is a reusable package of actions (e.g. http-check: check_url, check_many) that
+workflow steps call. It lives in one folder of a repository (its working
 directory) with a `module.yaml`, is registered in the organization's private registry, and is
 released as immutable versions. `bentra://schemas/module` is the exact schema for
 `module.yaml`, with descriptions and a complete example: read it before writing one. Complete

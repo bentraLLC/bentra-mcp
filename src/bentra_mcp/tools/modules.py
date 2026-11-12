@@ -29,7 +29,7 @@ WorkingDirectory = Annotated[
     str,
     Field(
         description="The working directory: the folder holding module.yaml, e.g. "
-        '"bentra/modules/terraform-cloud"; "" for the repository root. Bentra reads only this '
+        '"path/to/module"; "" for the repository root. Bentra reads only this '
         "folder and what is nested in it."
     ),
 ]
@@ -306,7 +306,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
             str,
             Field(
                 pattern=r"^[a-z][a-z0-9-]{1,62}$",
-                description="What workflow steps reference, e.g. terraform-production. "
+                description="What workflow steps reference, e.g. production. "
                 "Can't be changed later.",
             ),
         ],
