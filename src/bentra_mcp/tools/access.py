@@ -147,11 +147,13 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ],
         user: User = None,
         email: Annotated[
-            str | None, Field(description="Any email address, inside or outside the org.")
+            str | None,
+            Field(description="An email address: a member's or one at the org's verified "
+                              "domains; any address on Business and up."),
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Email an org member (user) or any address (email) when the event happens."""
+        """Email an org member (user) or an address (email) when the event happens."""
         if bool(user) == bool(email):
             raise ToolError("Pass exactly one of user or email.")
         body = {"event": event, **({"user": user} if user else {"email": email})}
