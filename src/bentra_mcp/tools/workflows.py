@@ -342,7 +342,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Permanently delete a workflow with its files, versions, requests, runs, logs and
         datasets. Can't be undone; confirm with the user first, and suggest archiving to keep
         the history. A linked repository is not touched. Refused while a run is queued or
-        running."""
+        running, or a request is still open, changes requested, approved or executing (close
+        or finish those first)."""
         return await client.delete(org, f"workflows/{uid(workflow_id, 'workflow_id')}/")
 
     return [
