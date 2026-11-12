@@ -179,26 +179,112 @@ MODULES = """\
 # Modules
 
 A module is a reusable package of actions (e.g. terraform-cloud: create_workspace,
-start_run) that workflow steps call. It lives in a repository folder with a `module.yaml`,
-is registered in the organization's private registry, and is released as immutable versions.
-Read `bentra://schemas/module` before writing a `module.yaml`.
+start_run) that workflow steps call. It lives in one folder of a repository (its working
+directory) with a `module.yaml`, is registered in the organization's private registry, and is
+released as immutable versions. `bentra://schemas/module` is the exact schema for
+`module.yaml`, with descriptions and a complete example: read it before writing one. Complete
+example modules for every runtime: https://github.com/bentraLLC/bentra-module-examples
 
 ## Rules to keep straight
+- The working directory is the boundary. Bentra lists, reads and packages only that folder and
+  what is nested in it. Nothing outside it exists for the module: no `../`, no shared code in a
+  parent folder. Vendor shared code into each module or publish it as a package.
 - Registering, refreshing or changing a module's source never publishes. Only
   publish_module_version creates a version, and it is a deliberate step: confirm the version
   number with the user.
 - A published version can never be changed. Fixing something means publishing a new version.
 - Workflows pin an exact version. Publishing a newer one changes nothing for them.
+- Display name, description, category and icon come only from `module.yaml`.
 - A module never holds credentials. A connection does, and its secret values are entered in
   Bentra, not here.
 
+## Lay out the repository
+Put modules under `bentra/modules/<name>/`, one folder per module (a repository can also be one
+module at its root):
+
+    .github/
+    bentra/
+      modules/
+        http-check/                 # working directory: bentra/modules/http-check
+          module.yaml               # or module.yml
+          README.md                 # any letter case; shown in Bentra
+          requirements.txt          # pinned versions
+          actions/
+            check_url.py
+
+## Write a module
+module.yaml (no version in it: the version is chosen when publishing):
+
+    apiVersion: bentra/v1
+    kind: Module
+    metadata:
+      name: http-check              # what workflows reference; never changes
+      display_name: HTTP check
+      description: Check that URLs answer with the expected status.
+      category: monitoring
+    runtime:
+      language: python              # python | node | bash | binary
+      version: ">=3.11"
+    dependencies:
+      file: requirements.txt
+    connection:                     # omit when the module needs no credentials
+      required: false
+      fields:
+        token: {type: string, secret: true, title: Bearer token}
+    actions:
+      - name: check_url
+        description: Request one URL and report its status.
+        entrypoint: actions/check_url.py
+        inputs:
+          type: object
+          properties:
+            url: {type: string}
+            expected_status: {type: integer, default: 200}
+          required: [url]
+        outputs:
+          type: object
+          properties:
+            status: {type: integer}
+            ok: {type: boolean}
+
+actions/check_url.py:
+
+    import json, os, requests
+
+    inputs = json.load(open(os.environ["BENTRA_INPUT_FILE"]))
+    connection = {}
+    if os.environ.get("BENTRA_CONNECTION_FILE"):
+        connection = json.load(open(os.environ["BENTRA_CONNECTION_FILE"]))
+    headers = {"Authorization": f"Bearer {connection['token']}"} if connection.get("token") else {}
+    response = requests.get(inputs["url"], headers=headers, timeout=30)
+    ok = response.status_code == inputs.get("expected_status", 200)
+    print(f"{inputs['url']} answered {response.status_code}")   # stdout is the step log
+    with open(os.environ["BENTRA_OUTPUT_FILE"], "w") as out:
+        json.dump({"status": response.status_code, "ok": ok}, out)
+    raise SystemExit(0 if ok else 1)
+
+The action contract (every runtime):
+- `BENTRA_INPUT_FILE`: JSON object of the step's inputs, already checked against `inputs`.
+- `BENTRA_OUTPUT_FILE`: write one JSON object (at most 1 MB) matching `outputs`. On failure you
+  may write `{"error": {"code": "...", "message": "..."}}` and exit non-zero.
+- `BENTRA_CONNECTION_FILE`: JSON of the connection's fields; only set when the step names a
+  connection. Never print it. Secret values are masked in logs anyway.
+- `BENTRA_CONTEXT_FILE`: run_id, job_id, workflow_id, step {id, name, index}, module {name,
+  version, action}. `BENTRA_STEP_OUTPUTS`: outputs of earlier steps.
+- `BENTRA_MODULE_DIR` is the module folder; `BENTRA_TEMP_DIR`, `HOME` and `TMPDIR` are scratch.
+- Only PATH, locale, TZ, proxy and CA variables come through from the runner. Workflow
+  variables and secrets reach an action only as inputs.
+- Exit 0 is success. stdout and stderr are the step log.
+- node: CommonJS entrypoints (`.js` / `.cjs` with `require`), package.json + lockfile.
+  bash: `set -euo pipefail`, use jq for JSON. binary: ship `bin/<os>-<arch>/<entrypoint>` and
+  list `runtime.platforms`.
+
 ## Register a module
 1. list_connectors, list_repositories, list_repository_refs to find the repository and ref.
-2. discover_modules lists every folder with a module.yaml. Call it again with
-   `working_directory` to see that folder's manifest and `issues`.
-3. register_module with that `working_directory`. The module takes its name from
-   `metadata.name`. An invalid source is refused with `issues`: each has a file, line,
-   message and hint. Fix them in the repository and try again.
+2. inspect_module_source with the `working_directory` (e.g. `bentra/modules/http-check`):
+   its manifest, actions, README and `issues` (file, line, message, hint). Fix issues in the
+   repository and inspect again.
+3. register_module with the same source. An invalid source is refused with `issues`.
 
 ## Validate and publish
 1. After the source changes in the repository: refresh_module, then read
@@ -222,23 +308,17 @@ Read `bentra://schemas/module` before writing a `module.yaml`.
 Read get_module_action for the action's input schema, then add a step to `workflow.yml`:
 
     steps:
-      - id: workspace
-        name: Create workspace
+      - id: check
+        name: Check the API
         module:
-          name: terraform-cloud
-          version: "1.2.0"              # exact and quoted
-          action: create_workspace
-          connection: terraform-production
+          name: http-check
+          version: "1.0.0"              # exact and quoted
+          action: check_url
+          connection: monitoring-token  # only when the module declares a connection
           inputs:
-            name: ${{ inputs.workspace_name }}
-      - name: Start run
-        module:
-          name: terraform-cloud
-          version: "1.2.0"
-          action: start_run
-          connection: terraform-production
-          inputs:
-            workspace_id: ${{ steps.workspace.outputs.workspace_id }}
+            url: ${{ inputs.api_url }}
+      - name: Report
+        run: jq -r '.check.status' "$BENTRA_STEP_OUTPUTS"
 
 - A step has `module` or `run`, not both. `id` is needed to read a step's outputs later.
 - Expressions work only inside `module.inputs`: `steps.<id>.outputs.<name>` (an earlier module

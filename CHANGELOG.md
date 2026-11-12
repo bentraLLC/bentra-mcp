@@ -1,8 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+- Modules: `discover_modules` is replaced by `inspect_module_source`, which reads only the
+  module's working directory and returns its actions, README and issues. `register_module`
+  no longer takes `display_name`, `description` or `category`, and `update_module` only
+  archives or restores: those details come from `module.yaml`. The modules guide now has the
+  repository layout, a complete module and the action contract.
 - New `modules` toolset for Bentra's module registry: `list_modules`, `get_module`,
-  `list_module_versions`, `get_module_version`, `get_module_action`, `discover_modules`,
+  `list_module_versions`, `get_module_version`, `get_module_action`, `inspect_module_source`,
   `register_module`, `update_module`, `update_module_source`, `refresh_module`,
   `delete_module`, `validate_module`, `publish_module_version`, `get_module_publication`,
   `list_module_publications`, `set_module_version_status`, and for connections

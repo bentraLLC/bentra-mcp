@@ -776,31 +776,23 @@ CASES = [
         None,
     ),
     (
-        "discover_modules",
-        {"connector_id": CON, "repository": "acme/platform", "ref": "main"},
-        "POST",
-        "modules/discover/",
-        {},
-        {"connector_id": CON, "repository": "acme/platform", "ref": "main", "ref_type": "branch"},
-    ),
-    (
-        "discover_modules",
+        "inspect_module_source",
         {
             "connector_id": CON,
             "repository": "acme/platform",
             "ref": "v1",
             "ref_type": "tag",
-            "working_directory": "terraform-cloud",
+            "working_directory": "bentra/modules/terraform-cloud",
         },
         "POST",
-        "modules/discover/",
+        "modules/inspect/",
         {},
         {
             "connector_id": CON,
             "repository": "acme/platform",
             "ref": "v1",
             "ref_type": "tag",
-            "working_directory": "terraform-cloud",
+            "working_directory": "bentra/modules/terraform-cloud",
         },
     ),
     (
@@ -810,7 +802,6 @@ CASES = [
             "repository": "acme/platform",
             "ref": "main",
             "working_directory": "terraform-cloud",
-            "category": "cloud",
         },
         "POST",
         "modules/",
@@ -821,7 +812,6 @@ CASES = [
             "ref": "main",
             "ref_type": "branch",
             "working_directory": "terraform-cloud",
-            "category": "cloud",
         },
     ),
     (
@@ -1039,8 +1029,13 @@ async def test_module_tools_validate_before_calling_bentra(server, bentra):
         await server.call_tool(
             "publish_module_version", {"module_id": MOD, "version": "1.2.0/../x"}
         )
-    with pytest.raises(ToolError, match="at least one"):
+    with pytest.raises(ToolError):
         await server.call_tool("update_module", {"module_id": MOD})
+    with pytest.raises(ToolError):
+        await server.call_tool(
+            "inspect_module_source",
+            {"connector_id": CON, "repository": "acme/platform", "ref": "main"},
+        )
     assert bentra.calls == []
 
 

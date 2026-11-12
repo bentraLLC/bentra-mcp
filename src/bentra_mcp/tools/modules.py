@@ -27,7 +27,11 @@ Ref = Annotated[str, Field(description="Branch or tag name (list_repository_refs
 RefType = Literal["branch", "tag"]
 WorkingDirectory = Annotated[
     str,
-    Field(description='Folder in the repository holding module.yaml; "" for its root.'),
+    Field(
+        description="The working directory: the folder holding module.yaml, e.g. "
+        '"bentra/modules/terraform-cloud"; "" for the repository root. Bentra reads only this '
+        "folder and what is nested in it."
+    ),
 ]
 Category = Literal[
     "infrastructure",
@@ -109,29 +113,27 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     # -- registration and source -------------------------------------------------------
 
-    async def discover_modules(
+    async def inspect_module_source(
         connector_id: ConnectorId,
         repository: Repository,
         ref: Ref,
+        working_directory: WorkingDirectory,
         ref_type: RefType = "branch",
-        working_directory: Annotated[
-            str | None,
-            Field(description="Inspect this one folder instead of listing every module."),
-        ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Find modules in a repository. Without `working_directory`: every folder holding a
-        module.yaml (`registered_as` names the module already registered from it). With it:
-        that folder's manifest and `issues` (file, line, message, hint), which is what
-        register_module would check. Registers nothing."""
-        body = _present(
-            connector_id=uid(connector_id, "connector_id"),
-            repository=repository,
-            ref=ref,
-            ref_type=ref_type,
-            working_directory=working_directory,
-        )
-        return await client.post(org, "modules/discover/", body)
+        """Read one module folder at a branch or tag, exactly as register_module would: its
+        manifest, `actions` (with inputs and outputs), `readme`, `files` and `issues` (file,
+        line, message, hint). Bentra reads only the working directory and what is nested in
+        it. `registered_as` names the module already registered from this folder. Registers
+        nothing."""
+        body = {
+            "connector_id": uid(connector_id, "connector_id"),
+            "repository": repository,
+            "ref": ref,
+            "ref_type": ref_type,
+            "working_directory": working_directory,
+        }
+        return await client.post(org, "modules/inspect/", body)
 
     async def register_module(
         connector_id: ConnectorId,
@@ -139,53 +141,33 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ref: Ref,
         working_directory: WorkingDirectory,
         ref_type: RefType = "branch",
-        display_name: Annotated[str | None, Field(max_length=100)] = None,
-        description: Annotated[str | None, Field(max_length=500)] = None,
-        category: Category | None = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Add a module to the registry from a repository folder. The module takes its name
-        from metadata.name in module.yaml, and that name never changes. Fails with `issues`
-        if the source isn't valid. Registering publishes nothing: call
-        publish_module_version to release a version."""
-        body = _present(
-            connector_id=uid(connector_id, "connector_id"),
-            repository=repository,
-            ref=ref,
-            ref_type=ref_type,
-            working_directory=working_directory,
-            display_name=display_name,
-            description=description,
-            category=category,
-        )
+        """Add a module to the registry from its working directory. Its name, display name,
+        description, category and icon all come from module.yaml (change them there, then
+        refresh_module); the name never changes. Fails with `issues` if the source isn't
+        valid. Registering publishes nothing: call publish_module_version to release a
+        version."""
+        body = {
+            "connector_id": uid(connector_id, "connector_id"),
+            "repository": repository,
+            "ref": ref,
+            "ref_type": ref_type,
+            "working_directory": working_directory,
+        }
         return await client.post(org, "modules/", body)
 
     async def update_module(
         module_id: ModuleId,
-        display_name: Annotated[str | None, Field(max_length=100)] = None,
-        description: Annotated[str | None, Field(max_length=500)] = None,
-        category: Category | None = None,
-        icon: Annotated[str | None, Field(description="A Lucide icon name, e.g. cloud.")] = None,
         status: Annotated[
-            Literal["active", "archived"] | None,
+            Literal["active", "archived"],
             Field(description="archived hides it from the registry; pinned versions keep working."),
-        ] = None,
+        ],
         org: Org = None,
     ) -> dict[str, Any]:
-        """Change how a module is listed, or archive it. Doesn't touch its source or its
-        published versions."""
-        body = _present(
-            display_name=display_name,
-            description=description,
-            category=category,
-            icon=icon,
-            status=status,
-        )
-        if not body:
-            raise ToolError(
-                "Pass at least one of display_name, description, category, icon, status."
-            )
-        return await client.patch(org, module(module_id), body)
+        """Archive or restore a module. Its display name, description, category and icon come
+        from module.yaml: edit them there and call refresh_module."""
+        return await client.patch(org, module(module_id), {"status": status})
 
     async def update_module_source(
         module_id: ModuleId,
@@ -395,7 +377,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(list_module_versions),
         read(get_module_version),
         read(get_module_action),
-        write(discover_modules, idempotent=True),
+        write(inspect_module_source, idempotent=True),
         write(register_module),
         write(update_module, idempotent=True),
         write(update_module_source, idempotent=True),

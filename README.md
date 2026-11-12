@@ -108,7 +108,7 @@ permissions.
   versions, pinning a version), `variables`, `requests` (submit, follow, comment, update,
   approve/reject), `runs` (including logs), `datasets` (job datasets: promote, freeze, data
   sharing and read grants), `admin` (organization, plan and usage, account organizations, your theme preference, portal branding and logo,
-  members, invitations, workspaces, groups), `modules` (the module registry: discover,
+  members, invitations, workspaces, groups), `modules` (the module registry: inspect,
   register, refresh, validate, publish and deprecate modules, and their connections).
   Read tools are marked read-only; deletes,
   overwrites, publishing, archiving, removals and approvals are marked destructive.
