@@ -50,7 +50,8 @@ def error_for(response: httpx2.Response) -> ToolError:
     if status == 403:
         return ToolError(
             f"Forbidden: {detail} The API token may be missing a required scope, or your "
-            "account lacks permission for this action."
+            "account lacks permission for this action. Deleting needs a delete scope: a hosted "
+            "sign-in only gets those when \"Also allow deleting\" was ticked when connecting."
         )
     if status == 404:
         return ToolError(f"Not found, or you don't have access to it: {detail}")

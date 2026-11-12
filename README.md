@@ -31,16 +31,17 @@ In Bentra, open **Settings > API Access** and generate a personal token. It carr
 permissions (it can do what you can do in Bentra), so treat it like a password. For a read-only
 assistant, set `BENTRA_READ_ONLY=true`.
 
-Hosted sign-ins get a short-lived token with these scopes (everything except skipping approval);
-each tool needs the scope of the endpoint it calls:
+Hosted sign-ins get a short-lived token with these scopes (everything except skipping approval;
+the delete scopes only if you tick **Also allow deleting** on the consent page). Each tool needs the
+scope of the endpoint it calls:
 
 | Scope | Lets the agent |
 |---|---|
 | `read:org` | Workspaces, members, groups, VCS connectors (their repositories, branches and tags), runner pools, portal branding |
-| `manage:org` | Change the organization's description and request-portal branding (name, colour, logo), add organizations to the account, delete the organization (owners) |
+| `manage:org` | Change the organization's description and request-portal branding (name, colour, logo), add organizations to the account |
 | `manage:connectors` | Rename connectors, change their maintainers and which workspaces can use them, test their connection |
-| `manage:workspaces` | Create, rename and delete workspaces |
-| `manage:members` | Invite and remove members, change roles, workspace members, groups |
+| `manage:workspaces` | Create and rename workspaces |
+| `manage:members` | Invite members, change roles, workspace members, groups |
 | `read:workflows` | List workflows, read files, settings, versions, approvers, form sharing, the form schema |
 | `edit:workflows` | Create workflows (local or repo-backed), change details, settings and status, edit files, publish versions |
 | `manage:workflow_access` | Change approvers, workflow roles and which workspaces see a form |
@@ -56,6 +57,9 @@ each tool needs the scope of the endpoint it calls:
 | `manage:modules` | Register modules, change their source and details, refresh them |
 | `publish:modules` | Publish immutable module versions, deprecate or revoke them |
 | `manage:module_connections` | Create and change module connections and their sharing (secrets are entered in Bentra) |
+| `delete:workflows` / `delete:variables` / `delete:workspaces` | Delete workflows, variable collections and variables, workspaces (opt-in) |
+| `remove:members` | Remove members from the organization or a workspace (opt-in) |
+| `delete:org` | Delete the organization, owners only (opt-in) |
 
 ## Local: 2. Add it to your agent
 
