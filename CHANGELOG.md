@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+- Modules: versions come from `version:` in module.yaml, and Bentra releases each new one
+  automatically (on register, `refresh_module` or a push). `publish_module_version` is removed;
+  `validate_module` sends only `dry_run`. New `set_active_module_version` picks the active
+  version (omit `version` to follow the newest). Module payloads carry `active_version` and
+  `active_version_pinned` instead of `latest_version`; releases carry a `trigger`.
 - Modules: `discover_modules` is replaced by `inspect_module_source`, which reads only the
   module's working directory and returns its actions, README and issues. `register_module`
   no longer takes `display_name`, `description` or `category`, and `update_module` only

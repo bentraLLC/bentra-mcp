@@ -838,15 +838,23 @@ CASES = [
         "POST",
         f"modules/{MOD}/publications/",
         {},
-        {"version": "0.0.0", "dry_run": True},
+        {"dry_run": True},
     ),
     (
-        "publish_module_version",
-        {"module_id": MOD, "version": "1.2.0", "expected_sha": "a" * 40, "release_notes": "x"},
+        "set_active_module_version",
+        {"module_id": MOD, "version": "1.2.0"},
         "POST",
-        f"modules/{MOD}/publications/",
+        f"modules/{MOD}/versions/1.2.0/activate/",
         {},
-        {"version": "1.2.0", "expected_sha": "a" * 40, "release_notes": "x"},
+        None,
+    ),
+    (
+        "set_active_module_version",
+        {"module_id": MOD},
+        "POST",
+        f"modules/{MOD}/follow-newest/",
+        {},
+        None,
     ),
     (
         "get_module_publication",
@@ -1027,7 +1035,7 @@ async def test_module_tools_validate_before_calling_bentra(server, bentra):
         await server.call_tool("get_module", {"module_id": "../settings"})
     with pytest.raises(ToolError):
         await server.call_tool(
-            "publish_module_version", {"module_id": MOD, "version": "1.2.0/../x"}
+            "set_active_module_version", {"module_id": MOD, "version": "1.2.0/../x"}
         )
     with pytest.raises(ToolError):
         await server.call_tool("update_module", {"module_id": MOD})

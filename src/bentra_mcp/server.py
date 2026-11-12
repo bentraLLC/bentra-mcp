@@ -87,10 +87,11 @@ exactly their permissions: if a call is refused, tell the user what access they 
   `bentra://guides/requests`: submit, follow, approve, comment, debug a run.
   `bentra://guides/set-up-portal`: brand the request portal and publish forms to it.
   `bentra://guides/administration`: members, invitations, workspaces, groups.
-  `bentra://guides/modules`: register, validate, publish and use modules and connections.
-- Modules are reusable packages of actions a workflow step calls with `module:`. Registering
-  or refreshing one never publishes it; publish_module_version does, and a published version
-  can never be changed. `bentra://schemas/module` is the schema for `module.yaml`.
+  `bentra://guides/modules`: write, register, release and use modules and connections.
+- Modules are reusable packages of actions a workflow step calls with `module:`. A module's
+  version is `version:` in its module.yaml: Bentra releases each new version it sees on the
+  tracked branch or tag (on register, refresh_module, or a push), and a released version can
+  never be changed. `bentra://schemas/module` is the schema for `module.yaml`.
 - Before creating or changing anything, confirm the plan with the user.
 """
 

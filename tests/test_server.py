@@ -85,16 +85,16 @@ async def test_modules_toolset(config, client):
         "list_modules",
         "register_module",
         "refresh_module",
-        "publish_module_version",
+        "set_active_module_version",
         "create_module_connection",
     } <= set(tools)
-    # Publishing and revoking are deliberate: marked destructive. Refresh is not.
-    assert tools["publish_module_version"].annotations.destructive_hint is True
+    # Releases come from module.yaml: no tool asks for a version to publish.
+    assert "publish_module_version" not in tools
     assert tools["set_module_version_status"].annotations.destructive_hint is True
     assert tools["refresh_module"].annotations.destructive_hint is False
-    assert "Never publishes" in tools["refresh_module"].description
+    assert "version_not_bumped" in tools["refresh_module"].description
     read_only = build_server(replace(config, toolsets=("modules",), read_only=True), client)
-    assert "publish_module_version" not in await tool_map(read_only)
+    assert "set_active_module_version" not in await tool_map(read_only)
     assert "list_modules" in await tool_map(read_only)
 
 
@@ -104,4 +104,4 @@ async def test_module_schema_and_guide_resources(server, bentra):
     assert "Bentra module manifest" in contents[0].content
     assert bentra.last.url.path == "/orgs/acme/api/v1/schemas/module/"
     guide = list(await server.read_resource("bentra://guides/modules"))
-    assert "publish_module_version" in guide[0].content
+    assert "Bumping `version` and pushing IS releasing" in guide[0].content

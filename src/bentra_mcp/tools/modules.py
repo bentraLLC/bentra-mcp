@@ -70,7 +70,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         page: Annotated[int, Field(ge=1)] = 1,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Modules in the organization's registry. `latest_version` is null until a version is
+        """Modules in the organization's registry. `active_version` is null until a version is
         published. `source` says where the module is read from and what the last refresh saw:
         `validation_state`, `issues`, and `unpublished_changes` (the source differs from the
         latest version)."""
@@ -146,8 +146,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Add a module to the registry from its working directory. Its name, display name,
         description, category and icon all come from module.yaml (change them there, then
         refresh_module); the name never changes. Fails with `issues` if the source isn't
-        valid. Registering publishes nothing: call publish_module_version to release a
-        version."""
+        valid. Registering releases the version module.yaml declares (`version:`);
+        later versions are released when version changes there."""
         body = {
             "connector_id": uid(connector_id, "connector_id"),
             "repository": repository,
@@ -193,8 +193,11 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.patch(org, module(module_id) + "source/", body)
 
     async def refresh_module(module_id: ModuleId, org: Org = None) -> dict[str, Any]:
-        """Re-read the module's source and record its latest commit and validation result
-        (`source.validation_state`, `source.issues`). Never publishes a version."""
+        """Check for changes: re-read the module's source and record its commit and
+        validation result (`source.validation_state`, `source.issues`, `source.version`).
+        If module.yaml declares a version Bentra hasn't released, its release is queued:
+        poll list_module_publications. A `version_not_bumped` warning means files changed
+        but `version` didn't, so nothing was released."""
         return await client.post(org, module(module_id) + "refresh/")
 
     async def delete_module(module_id: ModuleId, org: Org = None) -> dict[str, Any]:
@@ -203,50 +206,48 @@ def build(client: BentraClient) -> list[ToolSpec]:
         update_module instead."""
         return await client.delete(org, module(module_id))
 
-    # -- publishing --------------------------------------------------------------------
+    # -- releases --------------------------------------------------------------------
 
     async def validate_module(module_id: ModuleId, org: Org = None) -> dict[str, Any]:
-        """Run the full publication checks on the current source without publishing. Returns a
-        publication to poll with get_module_publication: `validated` with any warnings, or
+        """Run every release check on the current source without releasing. Returns a
+        validation to poll with get_module_publication: `validated` with any warnings, or
         `failed` with `issues` to fix in the repository."""
-        return await client.post(
-            org, module(module_id) + "publications/", {"version": "0.0.0", "dry_run": True}
-        )
+        return await client.post(org, module(module_id) + "publications/", {"dry_run": True})
 
-    async def publish_module_version(
+    async def set_active_module_version(
         module_id: ModuleId,
-        version: Version,
-        expected_sha: Annotated[
-            str | None,
+        version: Annotated[
+            Version | None,
             Field(
-                description="The commit you reviewed (`source.source_sha`). The publication "
-                "fails if the branch has moved since."
+                description="The version to make active. Omit to follow the newest release again."
             ),
         ] = None,
-        release_notes: Annotated[str | None, Field(max_length=5000)] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Publish the module's current source as an immutable version. A published version
-        can never be changed or replaced: to change anything, publish a new version. Confirm
-        the version number with the user first. Returns a publication (status pending); poll
-        get_module_publication until it is `published` or `failed` (with `issues`)."""
-        body = _present(version=version, expected_sha=expected_sha, release_notes=release_notes)
-        return await client.post(org, module(module_id) + "publications/", body)
+        """Choose the module's active version: what the registry shows and new workflow
+        steps use. A chosen version stays active through later releases; omit `version` to
+        follow the newest release again. Workflows keep the exact versions they pin."""
+        if version is None:
+            return await client.post(org, module(module_id) + "follow-newest/")
+        return await client.post(org, f"{module(module_id)}versions/{version}/activate/")
 
     async def get_module_publication(
         module_id: ModuleId,
-        publication_id: Annotated[str, Field(description="The `id` a publish call returned.")],
+        publication_id: Annotated[
+            str, Field(description="The `id` from list_module_publications or validate_module.")
+        ],
         org: Org = None,
     ) -> dict[str, Any]:
-        """A publication's status: pending, running, published, validated (a dry run that
-        passed) or failed, with `issues` and `error`."""
+        """A release or validation: pending, running, published (released), validated or
+        failed, with `trigger` (register, refresh, push, poll, validate), `issues` and
+        `error`."""
         return await client.get(
             org, f"{module(module_id)}publications/{uid(publication_id, 'publication_id')}/"
         )
 
     async def list_module_publications(module_id: ModuleId, org: Org = None) -> dict[str, Any]:
-        """Release history, newest first: every publication and dry run, failed ones
-        included."""
+        """Release history, newest first: every release and validation, failed ones
+        included, with what triggered each."""
         return await client.get(org, module(module_id) + "publications/", page_size=100)
 
     async def set_module_version_status(
@@ -384,7 +385,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         write(refresh_module, idempotent=True),
         destructive(delete_module, idempotent=True),
         write(validate_module),
-        destructive(publish_module_version),
+        write(set_active_module_version, idempotent=True),
         read(get_module_publication),
         read(list_module_publications),
         destructive(set_module_version_status, idempotent=True),

@@ -148,8 +148,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
         user: User = None,
         email: Annotated[
             str | None,
-            Field(description="An email address: a member's or one at the org's verified "
-                              "domains; any address on Business and up."),
+            Field(
+                description="An email address: a member's or one at the org's verified "
+                "domains; any address on Business and up."
+            ),
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:

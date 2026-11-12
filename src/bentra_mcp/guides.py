@@ -189,11 +189,14 @@ example modules for every runtime: https://github.com/bentraLLC/bentra-module-ex
 - The working directory is the boundary. Bentra lists, reads and packages only that folder and
   what is nested in it. Nothing outside it exists for the module: no `../`, no shared code in a
   parent folder. Vendor shared code into each module or publish it as a package.
-- Registering, refreshing or changing a module's source never publishes. Only
-  publish_module_version creates a version, and it is a deliberate step: confirm the version
-  number with the user.
-- A published version can never be changed. Fixing something means publishing a new version.
-- Workflows pin an exact version. Publishing a newer one changes nothing for them.
+- The version lives in module.yaml (`version: 1.2.0`, strict semver). Bentra releases every
+  version it sees on the tracked branch or tag that it hasn't released: when the module is
+  registered, on refresh_module, and on a push. Bumping `version` and pushing IS releasing:
+  confirm the new version number with the user before you commit it.
+- A released version can never be changed. Changing files without bumping `version` releases
+  nothing (refresh_module then shows a `version_not_bumped` warning).
+- Workflows pin an exact version. A new release changes nothing for them. The module's active
+  version is the default new steps use (set_active_module_version).
 - Display name, description, category and icon come only from `module.yaml`.
 - A module never holds credentials. A connection does, and its secret values are entered in
   Bentra, not here.
@@ -213,10 +216,11 @@ module at its root):
             check_url.py
 
 ## Write a module
-module.yaml (no version in it: the version is chosen when publishing):
+module.yaml:
 
     apiVersion: bentra/v1
     kind: Module
+    version: 1.0.0                  # bump to release; strict semver, no "v"
     metadata:
       name: http-check              # what workflows reference; never changes
       display_name: HTTP check
@@ -286,15 +290,16 @@ The action contract (every runtime):
    repository and inspect again.
 3. register_module with the same source. An invalid source is refused with `issues`.
 
-## Validate and publish
-1. After the source changes in the repository: refresh_module, then read
-   `source.validation_state` and `source.issues`.
-2. validate_module runs the full publication checks without publishing. Poll
-   get_module_publication: `validated` (maybe with warnings) or `failed` with issues.
-3. publish_module_version with an exact version (MAJOR.MINOR.PATCH; the first can be 0.1.0 or
-   1.0.0). Pass `expected_sha` (the `source.source_sha` you reviewed) so a later push can't
-   slip in. Poll get_module_publication until `published` or `failed`.
-4. A removed action or a new required input is a breaking change: suggest a major version.
+## Release a version
+1. Change the module, bump `version` in module.yaml (a removed action or a new required input
+   is a breaking change: bump MAJOR), optionally set `release_notes`, and push to the tracked
+   branch or tag.
+2. refresh_module (or wait for the push): the release is queued. Read `source.version`,
+   `source.issues`, then poll list_module_publications until the newest is `published` or
+   `failed` (with `issues`).
+3. validate_module runs every release check without releasing, useful before you push.
+4. set_active_module_version picks the version new workflow steps use; omit `version` to
+   follow the newest release.
 5. set_module_version_status deprecates a version (still runs) or revokes it (stops every
    workflow pinning it, permanent).
 
@@ -333,5 +338,5 @@ GUIDES = {
     "requests": ("Work with requests", REQUESTS),
     "set-up-portal": ("Set up the request portal", SET_UP_PORTAL),
     "administration": ("Administer an organization", ADMINISTRATION),
-    "modules": ("Build, publish and use modules", MODULES),
+    "modules": ("Build, release and use modules", MODULES),
 }
