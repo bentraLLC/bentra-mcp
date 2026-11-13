@@ -880,64 +880,6 @@ CASES = [
         {},
         {"message": "Leaked key"},
     ),
-    (
-        "list_module_connections",
-        {"module": "terraform-cloud", "workspace": "default"},
-        "GET",
-        "module-connections/",
-        {"module": "terraform-cloud", "workspace": "default", "page_size": "100"},
-        None,
-    ),
-    (
-        "get_module_connection",
-        {"connection_id": ITEM},
-        "GET",
-        f"module-connections/{ITEM}/",
-        {},
-        None,
-    ),
-    (
-        "validate_module_connection",
-        {"connection_id": ITEM, "version": "1.2.0"},
-        "GET",
-        f"module-connections/{ITEM}/validate/",
-        {"version": "1.2.0"},
-        None,
-    ),
-    (
-        "create_module_connection",
-        {
-            "module_id": MOD,
-            "name": "terraform-production",
-            "workspaces": ["default"],
-            "config": {"organization": "acme"},
-        },
-        "POST",
-        "module-connections/",
-        {},
-        {
-            "module_id": MOD,
-            "name": "terraform-production",
-            "workspaces": ["default"],
-            "config": {"organization": "acme"},
-        },
-    ),
-    (
-        "update_module_connection",
-        {"connection_id": ITEM, "config": {"base_url": None}},
-        "PATCH",
-        f"module-connections/{ITEM}/",
-        {},
-        {"config": {"base_url": None}},
-    ),
-    (
-        "delete_module_connection",
-        {"connection_id": ITEM},
-        "DELETE",
-        f"module-connections/{ITEM}/",
-        {},
-        None,
-    ),
 ]
 
 
@@ -1046,8 +988,3 @@ async def test_module_tools_validate_before_calling_bentra(server, bentra):
         )
     assert bentra.calls == []
 
-
-async def test_connection_tools_cannot_send_secrets(server):
-    tools = {tool.name: tool for tool in await server.list_tools()}
-    for name in ("create_module_connection", "update_module_connection"):
-        assert "secrets" not in tools[name].input_schema["properties"]

@@ -53,10 +53,9 @@ scope of the endpoint it calls:
 | `read:runs` / `manage:runs` | Follow runs and read their logs / re-run and cancel them |
 | `trigger:workflow_runs` | Start job workflows |
 | `manage:data_sharing` | Promote or freeze job datasets, change data sharing and read grants |
-| `read:modules` | The module registry: modules, versions, actions, publications, connections (never secret values) |
+| `read:modules` | The module registry: modules, versions, actions (with the auth each module accepts), publications |
 | `manage:modules` | Register modules, change their source and details, refresh them |
 | `publish:modules` | Validate modules, choose the active version, deprecate or revoke versions (releases come from `version` in module.yaml) |
-| `manage:module_connections` | Create and change module connections and their sharing (secrets are entered in Bentra) |
 | `delete:workflows` / `delete:variables` / `delete:workspaces` | Delete workflows, variable collections and variables, workspaces (opt-in) |
 | `remove:members` | Remove members from the organization or a workspace (opt-in) |
 | `delete:org` | Delete the organization, owners only (opt-in) |
@@ -113,7 +112,7 @@ permissions.
   approve/reject), `runs` (including logs), `datasets` (job datasets: promote, freeze, data
   sharing and read grants), `admin` (organization, plan and usage, account organizations, your theme preference, portal branding and logo,
   members, invitations, workspaces, groups), `modules` (the module registry: inspect,
-  register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules, and their connections).
+  register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules).
   Read tools are marked read-only; deletes,
   overwrites, publishing, archiving, removals and approvals are marked destructive.
 - **Resources**: `bentra://schemas/form`, the JSON schema `form.yml` must satisfy;

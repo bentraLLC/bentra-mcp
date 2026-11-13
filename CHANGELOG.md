@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+- Modules: module connections are removed, along with `list_module_connections`,
+  `get_module_connection`, `validate_module_connection`, `create_module_connection`,
+  `update_module_connection` and `delete_module_connection`. A module's `auth` (on
+  `get_module` and `get_module_version`) lists the methods a calling workflow step passes in
+  `module.auth`, with secret fields from `${{ vars.NAME }}` or `${{ inputs.field }}`. The
+  modules guide covers the new contract (`$BENTRA_AUTH_FILE`).
 - Modules: versions come from `version:` in module.yaml, and Bentra releases each new one
   automatically (on register, `refresh_module` or a push). `publish_module_version` is removed;
   `validate_module` sends only `dry_run`. New `set_active_module_version` picks the active

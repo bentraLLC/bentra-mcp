@@ -198,8 +198,9 @@ example modules for every runtime: https://github.com/bentraLLC/bentra-module-ex
 - Workflows pin an exact version. A new release changes nothing for them. The module's active
   version is the default new steps use (set_active_module_version).
 - Display name, description, category and icon come only from `module.yaml`.
-- A module never holds credentials. A connection does, and its secret values are entered in
-  Bentra, not here.
+- A module never holds credentials. Its `auth` section says what it accepts; the workflow
+  step calling it passes the values in `module.auth`, secrets from `${{ vars.NAME }}` or
+  `${{ inputs.field }}`. Never put a secret value in a file, and never ask for one in chat.
 
 ## Lay out the repository
 Put modules under `bentra/modules/<name>/`, one folder per module (a repository can also be one
@@ -231,10 +232,11 @@ module.yaml:
       version: ">=3.11"
     dependencies:
       file: requirements.txt
-    connection:                     # omit when the module needs no credentials
-      required: false
-      fields:
-        token: {type: string, secret: true, title: Bearer token}
+    auth:                           # omit when the module needs no credentials
+      required: false               # default true
+      methods:                      # token | basic | api_key | oauth2_client_credentials | custom
+        - type: token
+          description: Bearer token sent with the request.
     actions:
       - name: check_url
         description: Request one URL and report its status.
@@ -256,10 +258,10 @@ actions/check_url.py:
     import json, os, requests
 
     inputs = json.load(open(os.environ["BENTRA_INPUT_FILE"]))
-    connection = {}
-    if os.environ.get("BENTRA_CONNECTION_FILE"):
-        connection = json.load(open(os.environ["BENTRA_CONNECTION_FILE"]))
-    headers = {"Authorization": f"Bearer {connection['token']}"} if connection.get("token") else {}
+    auth = {}
+    if os.environ.get("BENTRA_AUTH_FILE"):
+        auth = json.load(open(os.environ["BENTRA_AUTH_FILE"]))
+    headers = {"Authorization": f"Bearer {auth['token']}"} if auth.get("type") == "token" else {}
     response = requests.get(inputs["url"], headers=headers, timeout=30)
     ok = response.status_code == inputs.get("expected_status", 200)
     print(f"{inputs['url']} answered {response.status_code}")   # stdout is the step log
@@ -271,8 +273,11 @@ The action contract (every runtime):
 - `BENTRA_INPUT_FILE`: JSON object of the step's inputs, already checked against `inputs`.
 - `BENTRA_OUTPUT_FILE`: write one JSON object (at most 1 MB) matching `outputs`. On failure you
   may write `{"error": {"code": "...", "message": "..."}}` and exit non-zero.
-- `BENTRA_CONNECTION_FILE`: JSON of the connection's fields; only set when the step names a
-  connection. Never print it. Secret values are masked in logs anyway.
+- `BENTRA_AUTH_FILE`: `{"type": <method>, <field>: value}` from the step's `module.auth`; only
+  set when the step passes auth. Never print it. Its values are masked in logs anyway.
+  Built-in fields: token `token`; basic `username`, `password`; api_key `key`;
+  oauth2_client_credentials `client_id`, `client_secret`, `token_url`, `scope`. A `custom`
+  method (with a `name`) declares its own `fields`.
 - `BENTRA_CONTEXT_FILE`: run_id, job_id, workflow_id, step {id, name, index}, module {name,
   version, action}. `BENTRA_STEP_OUTPUTS`: outputs of earlier steps.
 - `BENTRA_MODULE_DIR` is the module folder; `BENTRA_TEMP_DIR`, `HOME` and `TMPDIR` are scratch.
@@ -303,14 +308,9 @@ The action contract (every runtime):
 5. set_module_version_status deprecates a version (still runs) or revokes it (stops every
    workflow pinning it, permanent).
 
-## Connections
-- get_module_version shows the fields a module declares under `connection.fields`.
-- create_module_connection sets the non-secret ones and shares it with workspaces. `missing`
-  lists required fields still unset; ask the user to enter secrets in Bentra (Modules ->
-  Connections), then validate_module_connection.
-
 ## Use a module in a workflow
-Read get_module_action for the action's input schema, then add a step to `workflow.yml`:
+Read get_module_action for the action's input schema and get_module_version for its `auth`,
+then add a step to `workflow.yml`:
 
     steps:
       - id: check
@@ -319,16 +319,19 @@ Read get_module_action for the action's input schema, then add a step to `workfl
           name: http-check
           version: "1.0.0"              # exact and quoted
           action: check_url
-          connection: monitoring-token  # only when the module declares a connection
+          auth:                         # only when the module declares auth
+            type: token                 # one of its methods (a custom method's name)
+            token: ${{ vars.MONITORING_TOKEN }}
           inputs:
             url: ${{ inputs.api_url }}
       - name: Report
         run: jq -r '.check.status' "$BENTRA_STEP_OUTPUTS"
 
 - A step has `module` or `run`, not both. `id` is needed to read a step's outputs later.
-- Expressions work only inside `module.inputs`: `steps.<id>.outputs.<name>` (an earlier module
-  step), `inputs.<form field id>`, `vars.<VARIABLE>`.
-- The connection must be shared with the workflow's workspace.
+- Expressions work only inside `module.inputs` and `module.auth`: `steps.<id>.outputs.<name>`
+  (an earlier module step; not in auth), `inputs.<form field id>`, `vars.<VARIABLE>`.
+- A secret auth field must be exactly one `${{ vars.NAME }}` or `${{ inputs.field }}`. Ask the
+  user to add the variable (as a secret) in Bentra; never set its value yourself.
 - publish_version checks all of this and refuses with the step and line when something is
   wrong.
 """

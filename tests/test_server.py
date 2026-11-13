@@ -86,8 +86,8 @@ async def test_modules_toolset(config, client):
         "register_module",
         "refresh_module",
         "set_active_module_version",
-        "create_module_connection",
     } <= set(tools)
+    assert not any("connection" in name for name in tools)
     # Releases come from module.yaml: no tool asks for a version to publish.
     assert "publish_module_version" not in tools
     assert tools["set_module_version_status"].annotations.destructive_hint is True

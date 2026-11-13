@@ -1,6 +1,7 @@
 """The organization's module registry: reusable, versioned packages of actions that workflow
 steps call. Modules are written in a repository, registered here, and published as immutable
-versions; connections hold the credentials a module runs with."""
+versions. A module never holds credentials: its `auth` says what a calling workflow step
+passes in `module.auth`."""
 
 from typing import Annotated, Any, Literal
 
@@ -11,9 +12,6 @@ from ..client import BentraClient
 from . import Org, ToolSpec, destructive, read, uid, write
 
 ModuleId = Annotated[str, Field(description="Module UUID (the `id` from list_modules).")]
-ConnectionId = Annotated[
-    str, Field(description="Connection UUID (the `id` from list_module_connections).")
-]
 ConnectorId = Annotated[str, Field(description="Connector UUID (the `id` from list_connectors).")]
 Version = Annotated[
     str,
@@ -53,9 +51,6 @@ def _present(**values: Any) -> dict[str, Any]:
 def build(client: BentraClient) -> list[ToolSpec]:
     def module(module_id: str) -> str:
         return f"modules/{uid(module_id, 'module_id')}/"
-
-    def connection(connection_id: str) -> str:
-        return f"module-connections/{uid(connection_id, 'connection_id')}/"
 
     # -- discovery -------------------------------------------------------------------
 
@@ -97,8 +92,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def get_module_version(
         module_id: ModuleId, version: Version, org: Org = None
     ) -> dict[str, Any]:
-        """One published version: its actions, connection fields, README, manifest, commit and
-        package sha256."""
+        """One published version: its actions, `auth` (the methods a calling step may pass,
+        with their fields), README, manifest, commit and package sha256."""
         return await client.get(org, f"{module(module_id)}versions/{version}/")
 
     async def get_module_action(
@@ -202,7 +197,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def delete_module(module_id: ModuleId, org: Org = None) -> dict[str, Any]:
         """Delete a module with its versions and packages. Refused (409) while a workflow
-        version pins one of its versions or it still has connections; archive it with
+        version pins one of its versions; archive it with
         update_module instead."""
         return await client.delete(org, module(module_id))
 
@@ -269,109 +264,6 @@ def build(client: BentraClient) -> list[ToolSpec]:
             org, f"{module(module_id)}versions/{version}/{change}/", _present(message=message)
         )
 
-    # -- connections -------------------------------------------------------------------
-
-    async def list_module_connections(
-        module: Annotated[str | None, Field(description="Only this module's (its name).")] = None,
-        workspace: Annotated[
-            str | None, Field(description="Workspace slug: only what its workflows can use.")
-        ] = None,
-        org: Org = None,
-    ) -> dict[str, Any]:
-        """Connections you maintain or can use. A connection holds the values for the fields
-        a module declares; a workflow step names one in `module.connection`. `secrets` only
-        says which secret fields are set, never their values."""
-        return await client.get(
-            org, "module-connections/", module=module, workspace=workspace, page_size=100
-        )
-
-    async def get_module_connection(connection_id: ConnectionId, org: Org = None) -> dict[str, Any]:
-        """One connection: non-secret `config`, which secret fields are set, `complete` and
-        `missing` (required fields without a value), and where it is shared."""
-        return await client.get(org, connection(connection_id))
-
-    async def validate_module_connection(
-        connection_id: ConnectionId,
-        version: Annotated[
-            Version | None, Field(description="Check against this published version.")
-        ] = None,
-        org: Org = None,
-    ) -> dict[str, Any]:
-        """Whether a connection has every field its module requires (`complete`, `missing`,
-        `undeclared`)."""
-        return await client.get(org, connection(connection_id) + "validate/", version=version)
-
-    async def create_module_connection(
-        module_id: ModuleId,
-        name: Annotated[
-            str,
-            Field(
-                pattern=r"^[a-z][a-z0-9-]{1,62}$",
-                description="What workflow steps reference, e.g. production. "
-                "Can't be changed later.",
-            ),
-        ],
-        workspaces: Annotated[
-            list[str], Field(description="Slugs of the workspaces whose workflows can use it.")
-        ],
-        config: Annotated[
-            dict[str, Any] | None, Field(description="Values for the module's non-secret fields.")
-        ] = None,
-        display_name: Annotated[str | None, Field(max_length=100)] = None,
-        description: Annotated[str | None, Field(max_length=500)] = None,
-        org: Org = None,
-    ) -> dict[str, Any]:
-        """Create a connection for a module (see its fields with get_module_version). Secret
-        fields can't be set here: the result's `missing` lists them, and the user enters them
-        in Bentra under Modules -> Connections. Never ask for a secret in chat."""
-        body = _present(
-            module_id=uid(module_id, "module_id"),
-            name=name,
-            workspaces=workspaces,
-            config=config,
-            display_name=display_name,
-            description=description,
-        )
-        return await client.post(org, "module-connections/", body)
-
-    async def update_module_connection(
-        connection_id: ConnectionId,
-        config: Annotated[
-            dict[str, Any] | None,
-            Field(description="Non-secret field values to change; null clears one."),
-        ] = None,
-        display_name: Annotated[str | None, Field(max_length=100)] = None,
-        description: Annotated[str | None, Field(max_length=500)] = None,
-        workspaces: Annotated[
-            list[str] | None, Field(description="Replaces the workspaces that can use it.")
-        ] = None,
-        visibility: Annotated[
-            Literal["selected_workspaces", "all_workspaces"] | None,
-            Field(description="Owners and admins only."),
-        ] = None,
-        org: Org = None,
-    ) -> dict[str, Any]:
-        """Change a connection's non-secret values, details or sharing. Secret values are set
-        in Bentra. Fails (409, with blocking_workflows) if a workflow using it would lose
-        access."""
-        body = _present(
-            config=config,
-            display_name=display_name,
-            description=description,
-            workspaces=workspaces,
-            visibility=visibility,
-        )
-        if not body:
-            raise ToolError("Pass at least one field to change.")
-        return await client.patch(org, connection(connection_id), body)
-
-    async def delete_module_connection(
-        connection_id: ConnectionId, org: Org = None
-    ) -> dict[str, Any]:
-        """Delete a connection and its stored secrets. Refused (409, with blocking_workflows)
-        while a workflow's running version names it."""
-        return await client.delete(org, connection(connection_id))
-
     return [
         read(list_modules),
         read(get_module),
@@ -389,10 +281,4 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(get_module_publication),
         read(list_module_publications),
         destructive(set_module_version_status, idempotent=True),
-        read(list_module_connections),
-        read(get_module_connection),
-        read(validate_module_connection),
-        write(create_module_connection),
-        write(update_module_connection, idempotent=True),
-        destructive(delete_module_connection, idempotent=True),
     ]
