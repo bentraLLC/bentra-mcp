@@ -197,6 +197,11 @@ running as soon as they're submitted.
 
 - Submit: submit_request(workflow_id, form_data). Field ids come from the form; dropdowns
   whose options come from job data: get_form_options. Validation errors list each bad field.
+  Send only the fields that have an answer: an optional field left out (or sent as "" or
+  null) is not stored and its environment variable is not set in the run. Answers are stored
+  in the field's type exactly as a form submission stores them: number fields as numbers, an
+  option as form.yml declares its value (true is a boolean, "1.30" is text), multiple
+  dropdowns and checkboxes as lists. Computed fields are calculated by Bentra; don't send them.
 - Follow: get_request shows each approver's decision (`approvals`) and what you can do
   (`capabilities`). get_request_activity is the full history, newest first.
 - Your approval queue: list_requests(awaiting_me=true).
