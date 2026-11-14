@@ -987,4 +987,3 @@ async def test_module_tools_validate_before_calling_bentra(server, bentra):
             {"connector_id": CON, "repository": "acme/platform", "ref": "main"},
         )
     assert bentra.calls == []
-
