@@ -72,6 +72,24 @@ def build(client: BentraClient) -> list[ToolSpec]:
         workflow's versions carry the `commit_sha` they were published from."""
         return await client.get(org, f"{base(workflow_id)}/versions/")
 
+    async def validate_workflow(
+        workflow_id: AnyWorkflowId,
+        content: Annotated[
+            str | None,
+            Field(
+                description="workflow.yml text to check. Omit to check what is stored: the "
+                "draft, or a repository workflow's running version."
+            ),
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Check a workflow.yml without saving it. Returns `valid`, every problem in `errors`
+        and `warnings` (each with `message` and `line`), and `steps`: the outline Bentra reads
+        from the file (name, kind, `if`, id). Call it before update_file + publish_version;
+        a version can't be published or made active while `errors` is not empty."""
+        body = {} if content is None else {"content": content}
+        return await client.post(org, f"{base(workflow_id)}/files/validate/", body)
+
     async def publish_version(
         workflow_id: WorkflowId,
         label: Annotated[
@@ -79,8 +97,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = "",
         org: Org = None,
     ) -> dict[str, Any]:
-        """Snapshot the draft into a new version and make it the one that runs. Fails if
-        workflow.yml (or form.yml for request workflows) is invalid."""
+        """Snapshot the draft into a new version and make it the one that runs. Refused (400)
+        while workflow.yml, or form.yml for request workflows, has problems: `error` is the
+        first and `issues` lists them all with `file` and `line`. validate_workflow shows the
+        same problems beforehand."""
         return await client.post(org, f"{base(workflow_id)}/versions/", {"label": label})
 
     async def activate_version(
@@ -90,7 +110,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
     ) -> dict[str, Any]:
         """Make an existing version the one that runs: pin a known-good version or roll back.
         The draft isn't changed. On a repository workflow, an older version turns automatic
-        sync off so the next push doesn't undo the rollback; the newest turns it back on."""
+        sync off so the next push doesn't undo the rollback; the newest turns it back on.
+        Refused (400, with `issues`) when that version's workflow.yml is not valid."""
         return await client.post(
             org, f"{base(workflow_id)}/versions/{uid(version_id, 'version_id')}/activate/"
         )
@@ -115,6 +136,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         destructive(update_file, idempotent=True),
         destructive(delete_file, idempotent=True),
         read(list_versions),
+        read(validate_workflow),
         destructive(publish_version),
         destructive(activate_version, idempotent=True),
         read(get_sync_status),

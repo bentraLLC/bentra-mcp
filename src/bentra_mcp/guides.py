@@ -103,12 +103,34 @@ continues (needs runner 0.19.1+). GitHub Actions syntax, `${{ }}` optional:
 - Stricter than GitHub: the result must be true or false (`if: inputs.name` is an error, write
   `inputs.name != null`); values are never converted (`'3' == 3` is false); text is
   case-sensitive; `<` `>` need numbers. A missing value is `null`.
-- No `success()`, `failure()`, `always()`. Secret variables and password fields can't be used.
+- Secret variables and password fields can't be used.
+- A step's result is `success`, `failure` (failed or timed out) or `skipped`. `outcome` is what
+  happened; `conclusion` is the same, except a failed step with `continue_on_error` reads
+  `success`.
+- After a step fails, the rest are skipped and the run is failed, EXCEPT steps whose `if:`
+  asks about the failure (runner 0.20.0+): `failure()` (an earlier step failed), `always()`
+  (runs either way, for cleanup), or a comparison such as
+  `steps.apply.outcome == 'failure'` (roll back when that step failed). `success()` exists
+  too. A timeout ends the run at once.
+
+      - id: apply
+        name: "Apply"
+        run: terraform apply -auto-approve
+      - name: "Roll back"
+        if: steps.apply.outcome == 'failure'
+        run: ./rollback.sh
+      - name: "Release lock"
+        if: always()
+        run: ./lock.sh release
+
 - Outputs: a `run` step writes `name=value` lines (or one JSON object) to
   `$BENTRA_OUTPUT_FILE`; values keep their JSON type (`true`, `404`). The step needs an `id`.
   Scripts read earlier outputs from the JSON file at `$BENTRA_STEP_OUTPUTS`.
-- A bad `if:` is found when the run starts, not at publish_version: the run fails in "Set up
-  job". get_run shows each step's `decision` (expression, values, result) and `outputs`.
+- Every `if:` is checked by validate_workflow and at publish_version (syntax, functions, and
+  that it only reads earlier steps). get_run shows each step's `decision` (expression, values,
+  result) and `outputs`.
+- Not supported, and refused at publish: `retry`, `env`, `uses`, `with`, `needs`, and
+  `timeout_minutes` on a script step.
 
 ## 4. Who approves (request workflows)
 - update_workflow_settings(require_approvers=true, required_approvals=N): N approvals needed.

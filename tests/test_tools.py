@@ -123,6 +123,15 @@ CASES = [
         {"label": "v2"},
     ),
     (
+        "validate_workflow",
+        {"workflow_id": WF, "content": "steps: []"},
+        "POST",
+        f"workflows/{WF}/files/validate/",
+        {},
+        {"content": "steps: []"},
+    ),
+    ("validate_workflow", {"workflow_id": WF}, "POST", f"workflows/{WF}/files/validate/", {}, {}),
+    (
         "activate_version",
         {"workflow_id": WF, "version_id": ITEM},
         "POST",

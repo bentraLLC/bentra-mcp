@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+- New `validate_workflow` tool and `bentra://schemas/workflow` resource: check a workflow.yml
+  (problems with lines, plus the steps outline) before publishing. `publish_version` and
+  `activate_version` are refused with `issues` while the file has problems.
+- The create-workflow guide covers failure handlers (`failure()`, `always()`,
+  `steps.<id>.outcome == 'failure'`) and step results.
 - The create-workflow guide covers conditional steps (`if:`) and step outputs
   (`$BENTRA_OUTPUT_FILE`); `get_run` steps carry `decision` and `outputs` from the API.
 - Modules: module connections are removed, along with `list_module_connections`,

@@ -55,6 +55,13 @@ async def test_form_schema_resource_reads_from_bentra(server, bentra):
     assert bentra.last.url.path == "/orgs/acme/api/v1/schemas/form/"
 
 
+async def test_workflow_schema_resource_reads_from_bentra(server, bentra):
+    bentra.body = {"title": "Bentra workflow.yml", "type": "object"}
+    contents = list(await server.read_resource("bentra://schemas/workflow"))
+    assert '"title": "Bentra workflow.yml"' in contents[0].content
+    assert bentra.last.url.path == "/orgs/acme/api/v1/schemas/workflow/"
+
+
 async def test_guides_are_resources(server):
     contents = list(await server.read_resource("bentra://guides/create-workflow"))
     assert "list_repository_refs" in contents[0].content

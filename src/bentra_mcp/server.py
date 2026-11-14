@@ -75,6 +75,8 @@ exactly their permissions: if a call is refused, tell the user what access they 
   `id` reaches the steps as an UPPER_CASE environment variable (lists comma-joined, booleans
   `true`/`false`), and all answers are in `bento_inputs.json`.
 - File edits change a draft. Call publish_version to make them the version that runs.
+  Check workflow.yml with validate_workflow first: a version with problems can't be
+  published. `bentra://schemas/workflow` lists the allowed keys.
 - Workflow and collection variables also become environment variables. Secret values are
   write-only; never ask the user to paste a secret into chat if they can set it in Bentra.
   Connectors, runner tokens and API tokens also hold secrets: they are set up in Bentra's
@@ -204,6 +206,21 @@ def build_server(config: Config, client: BentraClient | None = None) -> MCPServe
             orgs = await client.credentials.organizations()
             org = orgs[0]["slug"] if orgs else None
         return json.dumps(await client.get(org, "schemas/form/"), indent=2)
+
+    @server.resource(
+        "bentra://schemas/workflow",
+        name="workflow-schema",
+        title="Bentra workflow.yml JSON schema",
+        description="JSON Schema (draft 2020-12) for workflow.yml: the allowed keys and their "
+        "types. validate_workflow also checks conditions, step ids and module steps.",
+        mime_type="application/schema+json",
+    )
+    async def workflow_schema() -> str:
+        org = client.credentials.default_org()
+        if org is None:
+            orgs = await client.credentials.organizations()
+            org = orgs[0]["slug"] if orgs else None
+        return json.dumps(await client.get(org, "schemas/workflow/"), indent=2)
 
     if "modules" in config.toolsets:
 
