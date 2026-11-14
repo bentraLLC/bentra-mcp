@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- The create-workflow guide covers conditional steps (`if:`) and step outputs
+  (`$BENTRA_OUTPUT_FILE`); `get_run` steps carry `decision` and `outputs` from the API.
 - Modules: module connections are removed, along with `list_module_connections`,
   `get_module_connection`, `validate_module_connection`, `create_module_connection`,
   `update_module_connection` and `delete_module_connection`. A module's `auth` (on

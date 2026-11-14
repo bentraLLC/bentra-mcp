@@ -73,6 +73,43 @@ Password fields are never sent. Optional: `wait: false` (pass once dispatched),
 `timeout_minutes` (1-360). In the GitHub workflow, pass values to `run:` through `env:`, never
 `${{ }}` inside the script.
 
+### Conditional steps and step outputs
+A step with `if:` runs only when the condition is true; otherwise it is skipped and the run
+continues (needs runner 0.19.0+). GitHub Actions syntax, `${{ }}` optional:
+
+    steps:
+      - id: lookup
+        name: "Look up bucket"
+        run: |
+          if aws s3api head-bucket --bucket "$BUCKET_NAME" 2>/dev/null; then
+            echo "exists=true" >> "$BENTRA_OUTPUT_FILE"
+          else
+            echo "exists=false" >> "$BENTRA_OUTPUT_FILE"
+          fi
+      - name: "Update"
+        if: steps.lookup.outputs.exists == true
+        run: ./update.sh
+      - name: "Create"
+        if: steps.lookup.outputs.exists != true
+        run: ./create.sh
+      - name: "Production only"
+        if: inputs.environment == 'production' && inputs.instance_count > 3
+        run: ./notify.sh
+
+- A condition reads `inputs.<form field id>`, `vars.<NAME>`, `steps.<id>.outputs.<name>` and
+  `steps.<id>.outcome` / `.conclusion` (`success`, `failure`, `skipped`) of an EARLIER step.
+- Operators `== != < <= > >= && || !`, `'text'` in single quotes, numbers, `true`, `false`,
+  `null`; functions `contains(a, b)`, `startsWith(a, b)`, `endsWith(a, b)`.
+- Stricter than GitHub: the result must be true or false (`if: inputs.name` is an error, write
+  `inputs.name != null`); values are never converted (`'3' == 3` is false); text is
+  case-sensitive; `<` `>` need numbers. A missing value is `null`.
+- No `success()`, `failure()`, `always()`. Secret variables and password fields can't be used.
+- Outputs: a `run` step writes `name=value` lines (or one JSON object) to
+  `$BENTRA_OUTPUT_FILE`; values keep their JSON type (`true`, `404`). The step needs an `id`.
+  Scripts read earlier outputs from the JSON file at `$BENTRA_STEP_OUTPUTS`.
+- A bad `if:` is found when the run starts, not at publish_version: the run fails in "Set up
+  job". get_run shows each step's `decision` (expression, values, result) and `outputs`.
+
 ## 4. Who approves (request workflows)
 - update_workflow_settings(require_approvers=true, required_approvals=N): N approvals needed.
 - add_approver(user=... | group=...) for each designated approver. Groups stay live.
@@ -328,8 +365,10 @@ then add a step to `workflow.yml`:
         run: jq -r '.check.status' "$BENTRA_STEP_OUTPUTS"
 
 - A step has `module` or `run`, not both. `id` is needed to read a step's outputs later.
-- Expressions work only inside `module.inputs` and `module.auth`: `steps.<id>.outputs.<name>`
-  (an earlier module step; not in auth), `inputs.<form field id>`, `vars.<VARIABLE>`.
+- `${{ }}` expressions work only inside `module.inputs` and `module.auth`:
+  `steps.<id>.outputs.<name>` (an earlier step with that id; not in auth),
+  `inputs.<form field id>`, `vars.<VARIABLE>`. A step's `if:` is separate: see
+  bentra://guides/create-workflow.
 - A secret auth field must be exactly one `${{ vars.NAME }}` or `${{ inputs.field }}`. Ask the
   user to add the variable (as a secret) in Bentra; never set its value yourself.
 - publish_version checks all of this and refuses with the step and line when something is
