@@ -45,6 +45,8 @@ async def test_toolset_filter(config, client):
         "get_run_logs",
         "rerun",
         "cancel_run",
+        "approve_run",
+        "reject_run",
     }
 
 

@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- Approval steps: new `approve_run` and `reject_run` tools; `list_runs` takes `status`
+  (including `needs_approval`); `get_run` returns `approval`; `cancel_run` also cancels a run
+  waiting for approval. The create-workflow guide covers `approval:` on a step.
 - New `validate_workflow` tool and `bentra://schemas/workflow` resource: check a workflow.yml
   (problems with lines, plus the steps outline) before publishing. `publish_version` and
   `activate_version` are refused with `issues` while the file has problems.

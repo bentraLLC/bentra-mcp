@@ -1,6 +1,6 @@
-"""Runs: trigger job workflows and follow, re-run, or cancel runs."""
+"""Runs: trigger job workflows and follow, approve, re-run, or cancel runs."""
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
@@ -8,6 +8,7 @@ from ..client import BentraClient
 from . import Org, ToolSpec, destructive, read, uid, write
 
 RunId = Annotated[str, Field(description="Run UUID.")]
+RunStatusFilter = Literal["queued", "running", "needs_approval", "success", "failed", "cancelled"]
 
 
 def build(client: BentraClient) -> list[ToolSpec]:
@@ -28,21 +29,31 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def list_runs(
         workflow_id: Annotated[str | None, Field(description="Only this workflow.")] = None,
+        status: Annotated[
+            RunStatusFilter | None,
+            Field(
+                description="Only runs in this state. `needs_approval`: runs stopped at an "
+                "approval step, waiting for someone to approve. `failed` includes timeouts."
+            ),
+        ] = None,
         page: Annotated[int, Field(ge=1)] = 1,
         org: Org = None,
     ) -> dict[str, Any]:
         """List runs (form submissions and job triggers) you can view, most recently run first (a
-        re-run moves to the top). Status is
-        queued, running, success, failed, timeout, or cancelled."""
+        re-run moves to the top). Status is queued, running, needs_approval, success, failed,
+        timeout, or cancelled."""
         if workflow_id:
             return await client.get(
-                org, f"workflows/{uid(workflow_id, 'workflow_id')}/runs/", page=page
+                org, f"workflows/{uid(workflow_id, 'workflow_id')}/runs/", page=page, status=status
             )
-        return await client.get(org, "runs/", page=page)
+        return await client.get(org, "runs/", page=page, status=status)
 
     async def get_run(run_id: RunId, org: Org = None) -> dict[str, Any]:
         """One run: status, timing, `error_message` if it failed, and each attempt with its
-        steps (status, exit code, check counts) and the git ref/commit it ran."""
+        steps (status, exit code, check counts, `outputs`, the `if:` `decision`) and the git
+        ref/commit it ran. `approval` is the approval step the run last stopped at: its
+        `status` (pending, approved, rejected, expired, cancelled), `step_name`, `message`,
+        `expires_at`, and who decided."""
         return await client.get(org, f"runs/{uid(run_id, 'run_id')}/")
 
     async def get_run_logs(
@@ -69,8 +80,29 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.post(org, f"runs/{uid(run_id, 'run_id')}/rerun/")
 
     async def cancel_run(run_id: RunId, org: Org = None) -> dict[str, Any]:
-        """Cancel a run that no runner has picked up yet."""
+        """Cancel a run no runner holds: one that is queued, or waiting for approval."""
         return await client.post(org, f"runs/{uid(run_id, 'run_id')}/cancel/")
+
+    async def approve_run(
+        run_id: RunId,
+        note: Annotated[str, Field(max_length=2000, description="Optional note.")] = "",
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Approve the step a run is waiting at (status `needs_approval`). The run is queued
+        and a runner continues from that step. Read get_run's `approval.message` first, and
+        only approve when the user has said to: this lets the remaining steps run. Allowed
+        for the workflow's editors and admins and, on a request workflow, the form's
+        approvers."""
+        return await client.post(org, f"runs/{uid(run_id, 'run_id')}/approve/", {"note": note})
+
+    async def reject_run(
+        run_id: RunId,
+        note: Annotated[str, Field(min_length=1, max_length=2000, description="Why.")],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Reject the step a run is waiting at. The run ends as failed and no further step
+        runs."""
+        return await client.post(org, f"runs/{uid(run_id, 'run_id')}/reject/", {"note": note})
 
     return [
         write(trigger_run),
@@ -79,4 +111,6 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(get_run_logs),
         write(rerun),
         destructive(cancel_run, idempotent=True),
+        destructive(approve_run),
+        destructive(reject_run),
     ]

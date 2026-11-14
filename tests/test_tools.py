@@ -281,6 +281,23 @@ CASES = [
         None,
     ),
     ("cancel_run", {"run_id": RUN}, "POST", f"runs/{RUN}/cancel/", {}, {}),
+    (
+        "list_runs",
+        {"status": "needs_approval"},
+        "GET",
+        "runs/",
+        {"page": "1", "status": "needs_approval"},
+        None,
+    ),
+    ("approve_run", {"run_id": RUN}, "POST", f"runs/{RUN}/approve/", {}, {"note": ""}),
+    (
+        "reject_run",
+        {"run_id": RUN, "note": "wrong env"},
+        "POST",
+        f"runs/{RUN}/reject/",
+        {},
+        {"note": "wrong env"},
+    ),
     ("list_workspaces", {}, "GET", "workspaces/", {"page_size": "100"}, None),
     (
         "list_workspaces",

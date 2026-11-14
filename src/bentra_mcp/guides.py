@@ -126,6 +126,30 @@ continues (needs runner 0.19.1+). GitHub Actions syntax, `${{ }}` optional:
 - Outputs: a `run` step writes `name=value` lines (or one JSON object) to
   `$BENTRA_OUTPUT_FILE`; values keep their JSON type (`true`, `404`). The step needs an `id`.
   Scripts read earlier outputs from the JSON file at `$BENTRA_STEP_OUTPUTS`.
+- Approval steps (runner 0.21.0+): add `approval: true` or `approval: {message: "..."}` to a
+  step. When the run reaches it (and its `if:` is true) the run stops, releases its runner and
+  shows `needs_approval`. The workflow's editors and admins, or the form's approvers, approve
+  or reject it in Bentra (or approve_run / reject_run). Approved: a runner continues from
+  that step. Rejected: the run fails. Nobody answers in 14 days: Bentra cancels it. The
+  message may use `${{ steps.<id>.outputs.<name> }}`, `${{ inputs.<field> }}` and
+  `${{ vars.<NAME> }}`.
+
+      - id: plan
+        name: "Plan"
+        run: |
+          terraform plan -out=tfplan
+          CHANGES=$(terraform show -json tfplan | jq '.resource_changes | length')
+          echo "changes=$CHANGES" >> "$BENTRA_OUTPUT_FILE"
+      - name: "Apply"
+        approval:
+          message: "Apply ${{ steps.plan.outputs.changes }} changes to production?"
+        run: |
+          terraform plan -out=tfplan     # a fresh workspace: plan again
+          terraform apply tfplan
+
+  IMPORTANT: the runner that continues has a fresh copy of the workflow's files. Step
+  outputs, step results, inputs and variables carry across the pause; files written by
+  earlier steps do NOT. Pass what later steps need through outputs, or recreate it.
 - Every `if:` is checked by validate_workflow and at publish_version (syntax, functions, and
   that it only reads earlier steps). get_run shows each step's `decision` (expression, values,
   result) and `outputs`.
