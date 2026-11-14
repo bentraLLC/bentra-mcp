@@ -68,7 +68,7 @@ exactly their permissions: if a call is refused, tell the user what access they 
             set -e
             echo "$BUCKET_NAME"
   Python dependencies go in `requirements.txt`.
-- A step can instead trigger a GitHub Actions workflow and wait for it (runner 0.11.0+); see
+- A step can instead trigger a GitHub Actions workflow and wait for it; see
   "GitHub Actions steps" in `bentra://guides/create-workflow`. Password fields are never sent.
 - Request workflows also have `form.yml` next to it. Read the `bentra://schemas/form` resource
   before writing it: it is the exact JSON schema Bentra validates against. Each form field's
@@ -87,7 +87,7 @@ exactly their permissions: if a call is refused, tell the user what access they 
   `bentra://guides/requests`: submit, follow, approve, comment, debug a run.
   `bentra://guides/set-up-portal`: brand the request portal and publish forms to it.
   `bentra://guides/administration`: members, invitations, workspaces, groups.
-  `bentra://guides/modules`: write, register, release and use modules and connections.
+  `bentra://guides/modules`: write, register, release and use modules, and pass their auth.
 - Modules are reusable packages of actions a workflow step calls with `module:`. A module's
   version is `version:` in its module.yaml: Bentra releases each new version it sees on the
   tracked branch or tag (on register, refresh_module, or a push), and a released version can

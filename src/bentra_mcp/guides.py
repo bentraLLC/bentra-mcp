@@ -51,7 +51,7 @@ pull request against the tracked branch, which someone must merge.
 
 ### GitHub Actions steps
 A step can trigger a GitHub Actions workflow instead of running bash. It passes only when the
-GitHub run concludes `success` (needs runner 0.11.0+ and a repo-backed workflow: it uses the
+GitHub run concludes `success` (needs a repo-backed workflow: it uses the
 workflow's GitHub connector, which needs Actions: write, and the target repo must belong to
 the connector's owner).
 
