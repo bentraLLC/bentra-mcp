@@ -75,7 +75,7 @@ Password fields are never sent. Optional: `wait: false` (pass once dispatched),
 
 ### Conditional steps and step outputs
 A step with `if:` runs only when the condition is true; otherwise it is skipped and the run
-continues (needs runner 0.19.0+). GitHub Actions syntax, `${{ }}` optional:
+continues (needs runner 0.19.1+). GitHub Actions syntax, `${{ }}` optional:
 
     steps:
       - id: lookup
