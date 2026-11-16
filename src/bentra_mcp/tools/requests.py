@@ -26,8 +26,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
         workflow_id: Annotated[str, Field(description="UUID of an active request workflow.")],
         form_data: Annotated[
             dict[str, Any],
-            Field(description="Answers keyed by form field id (see the workflow's form.yml). "
-                              "Leave out optional fields that have no answer."),
+            Field(
+                description="Answers keyed by form field id (see the workflow's form.yml). "
+                "Leave out optional fields that have no answer."
+            ),
         ],
         skip_approval: Annotated[
             bool, Field(description="Run without approval; needs extra scope and permission.")
