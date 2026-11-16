@@ -319,7 +319,10 @@ module.yaml:
       language: python              # python | node | bash | binary
       version: ">=3.11"
     dependencies:
-      file: requirements.txt
+      file: requirements.txt        # python: installed with uv; node: package.json + lockfile
+      env: [UV_INDEX_URL]           # optional: workflow variables the install and setup get
+    setup: |                        # optional: bash, run once when the environment is built
+      uv pip install example-cli==1.2.3
     auth:                           # omit when the module needs no credentials
       required: false               # default true
       methods:                      # token | basic | api_key | oauth2_client_credentials | custom
@@ -372,6 +375,14 @@ The action contract (every runtime):
 - Only PATH, locale, TZ, proxy and CA variables come through from the runner. Workflow
   variables and secrets reach an action only as inputs.
 - Exit 0 is success. stdout and stderr are the step log.
+- Environment: the runner builds it the first time a job uses the version (nothing is
+  installed at release). python: `runtime.version` is installed by uv when the runner image
+  lacks it, then `dependencies.file`. `setup` runs after that, once, in the module folder
+  with the environment active; what it installs into the environment is on the action's
+  PATH. The install and `setup` get only the workflow variables named in `dependencies.env`
+  (for a private package index); actions never get them. Pass credentials to installers
+  through those variables only: a build that writes one into the environment is refused.
+  Changing dependencies or setup means bumping `version`.
 - node: CommonJS entrypoints (`.js` / `.cjs` with `require`), package.json + lockfile.
   bash: `set -euo pipefail`, use jq for JSON. binary: ship `bin/<os>-<arch>/<entrypoint>` and
   list `runtime.platforms`.

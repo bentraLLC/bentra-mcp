@@ -64,10 +64,19 @@ exactly their permissions: if a call is refused, tell the user what access they 
       steps:
         - name: "Step name"
           run: |
-            #!/bin/bash
-            set -e
             echo "$BUCKET_NAME"
-  Python dependencies go in `requirements.txt`.
+  Nothing is installed for a workflow: a step installs what it needs. The runner has uv,
+  Python 3.12 to 3.14, Node.js and npm; steps run as a non-root user. Python packages:
+      - name: "Set up Python"
+        run: |
+          uv venv --python 3.13
+          uv pip install -r requirements.txt
+      - name: "Run"
+        run: .venv/bin/python main.py
+  (`uv venv` makes no pip: use `uv pip install`.) Command-line tools: `uv tool install <tool>`
+  or `npm install -g <package>`. Workflow variables and secrets are environment variables
+  in every step, so a private index is a variable such as `UV_INDEX_URL`. After an approval
+  step the files are gone: install again in a later step.
 - A step can instead trigger a GitHub Actions workflow and wait for it; see
   "GitHub Actions steps" in `bentra://guides/create-workflow`. Password fields are never sent.
 - Request workflows also have `form.yml` next to it. Read the `bentra://schemas/form` resource

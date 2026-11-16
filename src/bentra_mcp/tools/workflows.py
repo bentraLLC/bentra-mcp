@@ -75,7 +75,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Create a workflow. You become its admin.
 
         Without `repository` the files are stored in Bentra: it starts with starter files
-        (`workflow.yml`, `requirements.txt`, plus `form.yml` for request workflows) and a
+        (`workflow.yml`, plus `form.yml` for request workflows) and a
         published v1; edit them, then publish_version.
 
         With `repository` (and `connector_id`) Bentra finds `workflow.yml`, `form.yml` (request

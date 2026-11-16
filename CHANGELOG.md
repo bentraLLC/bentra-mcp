@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+- Runner 0.23.0: the server instructions say a workflow installs its own dependencies in a
+  step (uv, npm) instead of `requirements.txt` being installed for it; `create_workflow`'s
+  starter files no longer list `requirements.txt`; the modules guide covers `setup` and
+  `dependencies.env`.
 - Approval steps: new `approve_run` and `reject_run` tools; `list_runs` takes `status`
   (including `needs_approval`); `get_run` returns `approval`; `cancel_run` also cancels a run
   waiting for approval. The create-workflow guide covers `approval:` on a step.
