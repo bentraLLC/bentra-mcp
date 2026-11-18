@@ -330,7 +330,7 @@ CASES = [
         "POST",
         f"connectors/{CON}/maintainers/",
         {},
-        {"user": "ana@example.com"},
+        {"users": ["ana@example.com"]},
     ),
     (
         "remove_connector_maintainer",
@@ -706,11 +706,27 @@ CASES = [
     ),
     (
         "add_group_member",
-        {"group_id": GRP, "user": "bob"},
+        {"group_id": GRP, "users": ["bob"], "groups": ["SRE"]},
         "POST",
         f"groups/{GRP}/members/",
         {},
-        {"user": "bob"},
+        {"users": ["bob"], "groups": ["SRE"]},
+    ),
+    (
+        "remove_group_member",
+        {"group_id": GRP, "group": "SRE"},
+        "POST",
+        f"groups/{GRP}/members/remove/",
+        {},
+        {"group": "SRE"},
+    ),
+    (
+        "add_group_owner",
+        {"group_id": GRP, "users": ["bob"]},
+        "POST",
+        f"groups/{GRP}/owners/",
+        {},
+        {"users": ["bob"]},
     ),
     (
         "remove_group_owner",
@@ -726,7 +742,7 @@ CASES = [
         "POST",
         f"groups/{GRP}/workspaces/",
         {},
-        {"workspace": "data", "role": "member"},
+        {"workspaces": ["data"], "role": "member"},
     ),
     (
         "update_variable_collection",
@@ -750,7 +766,7 @@ CASES = [
         "POST",
         f"variable-collections/{COL}/maintainers/",
         {},
-        {"group": GRP},
+        {"groups": [GRP]},
     ),
     (
         "remove_collection_maintainer",

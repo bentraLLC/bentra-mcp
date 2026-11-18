@@ -306,13 +306,15 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     # Groups -----------------------------------------------------------------------------
 
-    async def list_groups(page: Annotated[int, Field(ge=1)] = 1, org: Org = None) -> dict[str, Any]:
-        """Groups of organization members. Groups can approve requests, hold workflow roles
-        and be given access to workspaces."""
-        return await client.get(org, "groups/", page=page)
+    async def list_groups(
+        query: str = "", page: Annotated[int, Field(ge=1)] = 1, org: Org = None
+    ) -> dict[str, Any]:
+        """Groups of organization members, optionally filtered by name. Groups can approve
+        requests, hold workflow roles, be given access to workspaces and contain other groups."""
+        return await client.get(org, "groups/", q=query or None, page=page)
 
     async def get_group(group_id: GroupId, org: Org = None) -> dict[str, Any]:
-        """A group's owners, members and workspace access."""
+        """A group's owners, members, nested groups (`member_groups`) and workspace access."""
         return await client.get(org, f"groups/{uid(group_id, 'group_id')}/")
 
     async def create_group(
@@ -341,21 +343,50 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Delete a group. Approver and workflow-role grants made to it go too."""
         return await client.delete(org, f"groups/{uid(group_id, 'group_id')}/")
 
-    async def add_group_member(group_id: GroupId, user: User, org: Org = None) -> dict[str, Any]:
-        """Add someone to a group."""
+    async def add_group_member(
+        group_id: GroupId,
+        users: Annotated[
+            list[str] | None, Field(description="Usernames or emails.", max_length=100)
+        ] = None,
+        groups: Annotated[
+            list[str] | None, Field(description="Group UUIDs or names to nest.", max_length=100)
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Add people and/or other groups to a group, all or nothing. A nested group's members
+        (and members of groups nested in it) count as members of this group everywhere. Loops
+        and adding to a directory-synced group are refused."""
+        if not users and not groups:
+            raise ToolError("Pass at least one user or group.")
         return await client.post(
-            org, f"groups/{uid(group_id, 'group_id')}/members/", {"user": user}
+            org,
+            f"groups/{uid(group_id, 'group_id')}/members/",
+            {"users": list(users or []), "groups": list(groups or [])},
         )
 
-    async def remove_group_member(group_id: GroupId, user: User, org: Org = None) -> dict[str, Any]:
-        """Take someone out of a group."""
-        return await client.post(
-            org, f"groups/{uid(group_id, 'group_id')}/members/remove/", {"user": user}
-        )
+    async def remove_group_member(
+        group_id: GroupId,
+        user: str | None = None,
+        group: Annotated[str | None, Field(description="Nested group UUID or name.")] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Take a person (username or email) or a nested group out of a group."""
+        if bool(user) == bool(group):
+            raise ToolError("Pass either a user or a group.")
+        body = {"user": user} if user else {"group": group}
+        return await client.post(org, f"groups/{uid(group_id, 'group_id')}/members/remove/", body)
 
-    async def add_group_owner(group_id: GroupId, user: User, org: Org = None) -> dict[str, Any]:
-        """Make someone an owner of a group: they can manage its members."""
-        return await client.post(org, f"groups/{uid(group_id, 'group_id')}/owners/", {"user": user})
+    async def add_group_owner(
+        group_id: GroupId,
+        users: Annotated[
+            list[str], Field(description="Usernames or emails.", min_length=1, max_length=100)
+        ],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Make people owners of a group: they can manage its members. Groups can't be owners."""
+        return await client.post(
+            org, f"groups/{uid(group_id, 'group_id')}/owners/", {"users": list(users)}
+        )
 
     async def remove_group_owner(group_id: GroupId, user: User, org: Org = None) -> dict[str, Any]:
         """Remove a group owner. A group keeps at least one owner."""
@@ -371,7 +402,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.post(
             org,
             f"groups/{uid(group_id, 'group_id')}/workspaces/",
-            {"workspace": workspace, "role": role},
+            {"workspaces": [workspace], "role": role},
         )
 
     async def revoke_group_workspace_access(

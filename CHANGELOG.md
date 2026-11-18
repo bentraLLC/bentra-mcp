@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+- Nested groups: `add_group_member` takes `users` and `groups` lists (a nested group's members
+  count as members of the parent), `remove_group_member` takes a `user` or a `group`,
+  `add_group_owner` takes `users`; `list_groups` takes `query`; `get_group` returns
+  `member_groups`.
+- Batch adds behind every picker: `grant_group_workspace_access`, `add_connector_maintainer` and
+  `add_collection_maintainer` send the list payloads Bentra now takes (`workspaces`, `users`,
+  `groups`).
 - Runner 0.23.0: the server instructions say a workflow installs its own dependencies in a
   step (uv, npm) instead of `requirements.txt` being installed for it; `create_workflow`'s
   starter files no longer list `requirements.txt`; the modules guide covers `setup` and

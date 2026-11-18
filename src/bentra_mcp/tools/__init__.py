@@ -41,11 +41,12 @@ def destructive(fn: Callable[..., Any], *, idempotent: bool = False) -> ToolSpec
     return ToolSpec(fn, destructive=True, idempotent=idempotent)
 
 
-def maintainer_body(user: str | None, group: str | None) -> dict[str, str]:
-    """{"user": email} or {"group": id} for a connector or collection maintainer."""
+def maintainer_body(user: str | None, group: str | None) -> dict[str, list[str]]:
+    """{"users": [email]} or {"groups": [id]} for a connector or collection maintainer (the
+    API adds lists, all or nothing)."""
     if bool(user) == bool(group):
         raise ToolError("Pass either user (an email) or group (a group UUID).")
-    return {"user": user} if user else {"group": uid(group, "group")}
+    return {"users": [user]} if user else {"groups": [uid(group, "group")]}
 
 
 def uid(value: str, what: str) -> str:

@@ -248,8 +248,9 @@ Needs the matching admin rights; a refused call means the user lacks them.
   slug), delete_workspace (empty, non-default only). Members: list_workspace_members,
   add_workspace_member(user or group, role), change_workspace_member_role,
   remove_workspace_member. Requesters can't join workspaces.
-- Groups: create_group (you become owner), add_group_member / remove_group_member,
-  add_group_owner / remove_group_owner (owners manage members), grant_group_workspace_access
+- Groups: create_group (you become owner), add_group_member (users and/or groups) /
+  remove_group_member, add_group_owner / remove_group_owner (owners manage members; groups
+  can't be owners), grant_group_workspace_access
   (admins only). Groups can be approvers (add_approver) and hold workflow roles
   (grant_workflow_role).
 - Variable collections: create_variable_collection, update_variable_collection,
