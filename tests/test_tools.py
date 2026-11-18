@@ -697,6 +697,14 @@ CASES = [
     ),
     ("list_groups", {}, "GET", "groups/", {"page": "1"}, None),
     (
+        "list_group_members",
+        {"group_id": ITEM, "query": "bob"},
+        "GET",
+        f"groups/{ITEM}/members/",
+        {"q": "bob", "page": "1"},
+        None,
+    ),
+    (
         "create_group",
         {"name": "Platform"},
         "POST",

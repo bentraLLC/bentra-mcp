@@ -314,8 +314,21 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.get(org, "groups/", q=query or None, page=page)
 
     async def get_group(group_id: GroupId, org: Org = None) -> dict[str, Any]:
-        """A group's owners, members, nested groups (`member_groups`) and workspace access."""
+        """A group's owners, nested groups (`member_groups`), workspace access and
+        `member_count` (including nested groups). Its members are paged: list_group_members."""
         return await client.get(org, f"groups/{uid(group_id, 'group_id')}/")
+
+    async def list_group_members(
+        group_id: GroupId,
+        query: str = "",
+        page: Annotated[int, Field(ge=1)] = 1,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """A group's direct members, paged (`count`, `next`, `results`); `query` matches
+        username, email or name. Members of a nested group are listed on that group."""
+        return await client.get(
+            org, f"groups/{uid(group_id, 'group_id')}/members/", q=query or None, page=page
+        )
 
     async def create_group(
         name: Annotated[str, Field(min_length=1, max_length=255)],
@@ -447,6 +460,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         destructive(remove_workspace_member, idempotent=True),
         read(list_groups),
         read(get_group),
+        read(list_group_members),
         write(create_group),
         write(update_group, idempotent=True),
         destructive(delete_group),
