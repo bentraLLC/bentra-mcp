@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- Audit log: the new `audit` toolset's `list_audit_events` reads the organization audit log
+  (Enterprise; owners and admins; Bentra scope `read:audit`), filtered by action, actor and
+  date, paged with `cursor`.
 - Nested groups: `add_group_member` takes `users` and `groups` lists (a nested group's members
   count as members of the parent), `remove_group_member` takes a `user` or a `group`,
   `add_group_owner` takes `users`; `list_groups` takes `query`; `get_group` returns

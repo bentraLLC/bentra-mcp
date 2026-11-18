@@ -23,6 +23,7 @@ from .tools import (
     ToolSpec,
     access,
     admin,
+    audit,
     datasets,
     files,
     modules,
@@ -45,6 +46,7 @@ TOOLSET_BUILDERS = {
     "runs": runs.build,
     "datasets": datasets.build,
     "admin": admin.build,
+    "audit": audit.build,
     "modules": modules.build,
 }
 

@@ -69,7 +69,7 @@ Settings come from environment variables:
 | `BENTRA_URL` | yes | e.g. `https://app.bentralabs.com` |
 | `BENTRA_ORG` | yes | Your organization's ID (Settings → Organization → URL ID; the `<id>` in `/orgs/<id>/`) |
 | `BENTRA_API_TOKEN` | yes | The token from step 1 |
-| `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin,modules` (default: all) |
+| `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin,audit,modules` (default: all) |
 | `BENTRA_READ_ONLY` | no | `true` to expose only read tools |
 
 **Claude Code**
@@ -111,7 +111,8 @@ permissions.
   versions, pinning a version), `variables`, `requests` (submit, follow, comment, update,
   approve/reject), `runs` (including logs), `datasets` (job datasets: promote, freeze, data
   sharing and read grants), `admin` (organization, plan and usage, account organizations, your theme preference, portal branding and logo,
-  members, invitations, workspaces, groups), `modules` (the module registry: inspect,
+  members, invitations, workspaces, groups), `audit` (the organization audit log,
+  Enterprise: `list_audit_events`), `modules` (the module registry: inspect,
   register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules).
   Read tools are marked read-only; deletes,
   overwrites, publishing, archiving, removals and approvals are marked destructive.
