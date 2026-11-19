@@ -18,9 +18,9 @@ async def test_get_and_update(server, bentra):
         {
             "workflow_id": WF,
             "events": [
-                {"key": "run_failed", "enabled": True, "users": ["alice"],
-                 "groups": ["devops"], "emails": ["ops@example.com"]},
-                {"key": "request_approved", "enabled": False},
+                {"key": "run_failed", "enabled": True, "requestor": False,
+                 "users": ["alice"], "groups": ["devops"], "emails": ["ops@example.com"]},
+                {"key": "request_approved", "enabled": False, "requestor": True},
             ],
         },
     )
@@ -32,11 +32,14 @@ async def test_get_and_update(server, bentra):
             f"{API}workflows/{WF}/notifications/",
             {
                 "events": [
-                    {"key": "run_failed", "enabled": True, "include_workflow_admins": False,
+                    {"key": "run_failed", "enabled": True,
+                     "rules": {"requestor": False, "approvers": False,
+                               "workflow_admins": False},
                      "recipients": {"users": ["alice"], "groups": ["devops"],
                                     "emails": ["ops@example.com"]}},
                     {"key": "request_approved", "enabled": False,
-                     "include_workflow_admins": False,
+                     "rules": {"requestor": True, "approvers": False,
+                               "workflow_admins": False},
                      "recipients": {"users": [], "groups": [], "emails": []}},
                 ]
             },
@@ -48,6 +51,6 @@ async def test_unknown_event_is_refused_before_calling_bentra(server, bentra):
     with pytest.raises(ToolError):
         await server.call_tool(
             "update_workflow_notifications",
-            {"workflow_id": WF, "events": [{"key": "failed", "enabled": True}]},
+            {"workflow_id": WF, "events": [{"key": "failed", "enabled": True, "requestor": True}]},
         )
     assert bentra.calls == []

@@ -34,8 +34,17 @@ NotificationEventKey = Literal[
 class NotificationEventUpdate(BaseModel):
     key: NotificationEventKey
     enabled: bool
-    include_workflow_admins: bool = Field(
-        default=False, description="Also email everyone with the Admin role on the workflow."
+    requestor: bool = Field(
+        description="Email whoever submitted the request (request workflows) or started the "
+        "run by hand or through the API (job workflows)."
+    )
+    approvers: bool = Field(
+        default=False,
+        description="Email the request's approvers (request workflows, and run_approval_needed "
+        "on any workflow).",
+    )
+    workflow_admins: bool = Field(
+        default=False, description="Email everyone with the Admin role on the workflow."
     )
     users: list[str] = Field(default=[], description="Usernames or emails of org members.")
     groups: list[str] = Field(default=[], description="Group names or ids.")
@@ -45,7 +54,11 @@ class NotificationEventUpdate(BaseModel):
         return {
             "key": self.key,
             "enabled": self.enabled,
-            "include_workflow_admins": self.include_workflow_admins,
+            "rules": {
+                "requestor": self.requestor,
+                "approvers": self.approvers,
+                "workflow_admins": self.workflow_admins,
+            },
             "recipients": {"users": self.users, "groups": self.groups, "emails": self.emails},
         }
 
@@ -161,10 +174,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
     ) -> dict[str, Any]:
         """Each notification event of a workflow (request_submitted, request_approved,
         request_rejected, request_cancelled for request workflows; run_started, run_completed,
-        run_failed, run_cancelled, run_approval_needed for all): whether it is enabled, its
-        automatic recipients (worked out by Bentra: the requestor, the approvers), whether the
-        workflow's Admins are also emailed, and its additional recipients (users, groups,
-        email addresses)."""
+        run_failed, run_cancelled, run_approval_needed for all): whether it is enabled,
+        `rules` (which of the requestor, the approvers and the workflow's Admins get it, each
+        on or off; Bentra works out who they are when it sends) and its additional
+        recipients (users, groups: every member, email addresses)."""
         return await client.get(org, path(workflow_id, "notifications/"))
 
     async def update_workflow_notifications(
