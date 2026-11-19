@@ -260,25 +260,56 @@ def build(client: BentraClient) -> list[ToolSpec]:
         collections or runner pools is refused; the default workspace can't be deleted."""
         return await client.delete(org, f"workspaces/{workspace}/")
 
-    async def list_workspace_members(workspace: Workspace, org: Org = None) -> dict[str, Any]:
-        """Members of a workspace and their workspace role."""
-        return await client.get(org, f"workspaces/{workspace}/members/")
+    async def list_workspace_members(
+        workspace: Workspace,
+        query: str = "",
+        page: Annotated[int, Field(ge=1)] = 1,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """A workspace's direct members and their role, paged (`count`, `next`, `results`);
+        `query` matches username or email. People who are in it through a group are not
+        listed here: see list_workspace_groups."""
+        return await client.get(
+            org, f"workspaces/{workspace}/members/", q=query or None, page=page
+        )
+
+    async def list_workspace_groups(
+        workspace: Workspace,
+        query: str = "",
+        page: Annotated[int, Field(ge=1)] = 1,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Groups with access to a workspace, with their role and `member_count`, paged.
+        Change or remove one with grant_group_workspace_access /
+        revoke_group_workspace_access."""
+        return await client.get(
+            org, f"workspaces/{workspace}/groups/", q=query or None, page=page
+        )
 
     async def add_workspace_member(
         workspace: Workspace,
-        user: Annotated[str | None, Field(description="Username or email to add.")] = None,
-        group: Annotated[
-            str | None, Field(description="Or a group name: adds each of its members.")
+        users: Annotated[
+            list[str] | None, Field(description="Usernames or emails.", max_length=100)
+        ] = None,
+        groups: Annotated[
+            list[str] | None,
+            Field(description="Group UUIDs or names: their members follow the group.",
+                  max_length=100),
         ] = None,
         role: WorkspaceRole = "member",
         org: Org = None,
     ) -> dict[str, Any]:
-        """Add a member (or every member of a group) to a workspace. Requesters can't join
-        workspaces."""
-        if bool(user) == bool(group):
-            raise ToolError("Pass exactly one of user or group.")
-        body = {"user": user} if user else {"group": group}
-        return await client.post(org, f"workspaces/{workspace}/members/", {**body, "role": role})
+        """Add people and/or groups to a workspace at one role, all or nothing. Ones already
+        there keep their role (`added_users` / `added_groups` count the new ones). Requesters
+        can't join workspaces. Org owners and admins can do this for any workspace, workspace
+        owners for theirs."""
+        if not users and not groups:
+            raise ToolError("Pass at least one user or group.")
+        return await client.post(
+            org,
+            f"workspaces/{workspace}/members/",
+            {"users": list(users or []), "groups": list(groups or []), "role": role},
+        )
 
     async def change_workspace_member_role(
         workspace: Workspace,
@@ -455,6 +486,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         write(update_workspace, idempotent=True),
         destructive(delete_workspace),
         read(list_workspace_members),
+        read(list_workspace_groups),
         write(add_workspace_member),
         write(change_workspace_member_role, idempotent=True),
         destructive(remove_workspace_member, idempotent=True),

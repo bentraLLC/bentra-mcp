@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- Workspace members at scale: `list_workspace_members` is paged and takes `query`;
+  `add_workspace_member` takes `users` and `groups` lists with one `role` (all or nothing);
+  the new `list_workspace_groups` lists the groups with access to a workspace.
 - Audit log: the new `audit` toolset's `list_audit_events` reads the organization audit log
   (Enterprise; owners and admins; Bentra scope `read:audit`), filtered by action, actor and
   date, paged with `cursor`.

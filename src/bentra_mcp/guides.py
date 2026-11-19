@@ -245,8 +245,9 @@ Needs the matching admin rights; a refused call means the user lacks them.
   them from all workspaces and revokes their tokens. remove_member takes them out completely
   (workspaces, groups, roles, tokens). The last owner can't be demoted or removed.
 - Workspaces: create_workspace (you become owner), update_workspace (renaming changes the
-  slug), delete_workspace (empty, non-default only). Members: list_workspace_members,
-  add_workspace_member(user or group, role), change_workspace_member_role,
+  slug), delete_workspace (empty, non-default only). Members: list_workspace_members
+  (paged, query), list_workspace_groups, add_workspace_member(users and/or groups, role; org
+  admins for any workspace, workspace owners for theirs), change_workspace_member_role,
   remove_workspace_member. Requesters can't join workspaces.
 - Groups: create_group (you become owner), add_group_member (users and/or groups) /
   remove_group_member, add_group_owner / remove_group_owner (owners manage members; groups
