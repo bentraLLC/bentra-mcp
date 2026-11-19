@@ -169,7 +169,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def get_workflow_settings(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Intake settings. Request workflows: API intake, form visibility, request
-        portal listing and category, form icon, approval (require_approvers,
+        portal listing and categories, form icon, approval (require_approvers,
         required_approvals) and auto-deploy. Job workflows: manual trigger / API intake and
         schedule. Notifications: get_workflow_notifications."""
         return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/settings/")
@@ -207,21 +207,12 @@ def build(client: BentraClient) -> list[ToolSpec]:
             | None,
             Field(description="Icon shown next to the form in the Forms list."),
         ] = None,
-        category: Annotated[
-            Literal[
-                "access",
-                "infrastructure",
-                "data",
-                "developer_tools",
-                "security",
-                "operations",
-                "people",
-                "other",
-            ]
-            | None,
+        categories: Annotated[
+            list[str] | None,
             Field(
-                description="Where requesters find the form in the request portal: what they "
-                "want done, independent of the icon."
+                description="Category ids (list_form_categories) to file the form under, "
+                "replacing its current ones; [] for none. Where requesters and members find "
+                "the form, independent of the icon."
             ),
         ] = None,
         form_theme: Annotated[
@@ -270,7 +261,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 "form_visibility": form_visibility,
                 "portal_enabled": portal_enabled,
                 "icon": icon,
-                "category": category,
+                "categories": categories,
                 "form_theme": form_theme,
                 "form_background": form_background,
                 "form_surface": form_surface,

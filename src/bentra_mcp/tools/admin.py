@@ -1,5 +1,6 @@
-"""Organization administration: the organization's details and request-portal branding,
-single sign-on, members and invitations, workspaces and their members, and groups.
+"""Organization administration: the organization's details, request-portal branding and
+form categories, single sign-on, members and invitations, workspaces and their members, and
+groups.
 Everything needs the matching admin permission in Bentra; people are named by username or
 email."""
 
@@ -29,6 +30,11 @@ Workspace = Annotated[
 GroupId = Annotated[str, Field(description="Group UUID (list_groups).")]
 MemberId = Annotated[str, Field(description="Membership `id` from list_members.")]
 DomainId = Annotated[str, Field(description="Domain `id` from get_sso (starts with org_domain_).")]
+CategoryId = Annotated[str, Field(description="Category `id` from list_form_categories.")]
+FormIconName = Literal[
+    "file-text", "cloud", "server", "database", "layout-grid", "shield", "lock", "users",
+    "code-xml", "git-branch", "key-round", "zap",
+]
 JitRole = Literal["off", "requester", "member"]
 SetupIntent = Literal["sso", "dsync", "domain_verification"]
 _WORKOS_ID = re.compile(r"^[A-Za-z0-9_]{1,64}$")
@@ -149,6 +155,51 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.delete(org, "branding/logo/")
 
     # Single sign-on -------------------------------------------------------------------
+
+    async def list_form_categories(org: Org = None) -> dict[str, Any]:
+        """The organization's form categories in display order, each with how many forms are
+        filed under it. Requesters browse the request portal by them and members filter the
+        Forms list by them; file a form under any number with update_workflow_settings
+        (`categories`)."""
+        return await client.get(org, "form-categories/")
+
+    async def create_form_category(
+        name: Annotated[str, Field(min_length=1, max_length=60)],
+        icon: FormIconName = "file-text",
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Add a form category at the end of the list (owners and admins; at most 50, names
+        unique ignoring case)."""
+        return await client.post(org, "form-categories/", {"name": name, "icon": icon})
+
+    async def update_form_category(
+        category_id: CategoryId,
+        name: Annotated[str | None, Field(min_length=1, max_length=60)] = None,
+        icon: FormIconName | None = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Rename a form category or change its icon. Forms filed under it keep it."""
+        body = {k: v for k, v in {"name": name, "icon": icon}.items() if v is not None}
+        if not body:
+            raise ToolError("Pass name or icon.")
+        return await client.patch(
+            org, f"form-categories/{uid(category_id, 'category_id')}/", body
+        )
+
+    async def reorder_form_categories(
+        category_ids: Annotated[
+            list[str], Field(description="Every category id, in the new order.")
+        ],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Put the categories in this order (the portal sidebar and Forms list filter)."""
+        ids = [uid(i, "category_ids") for i in category_ids]
+        return await client.post(org, "form-categories/reorder/", {"ids": ids})
+
+    async def delete_form_category(category_id: CategoryId, org: Org = None) -> dict[str, Any]:
+        """Delete a form category. It is removed from every form filed under it; the forms
+        themselves don't change. Returns how many forms it was removed from."""
+        return await client.delete(org, f"form-categories/{uid(category_id, 'category_id')}/")
 
     async def get_sso(org: Org = None) -> dict[str, Any]:
         """The organization's single sign-on: connected identity providers and their state,
@@ -470,6 +521,11 @@ def build(client: BentraClient) -> list[ToolSpec]:
         write(update_portal_branding, idempotent=True),
         write(upload_portal_logo, idempotent=True),
         destructive(remove_portal_logo, idempotent=True),
+        read(list_form_categories),
+        write(create_form_category),
+        write(update_form_category, idempotent=True),
+        write(reorder_form_categories, idempotent=True),
+        destructive(delete_form_category),
         read(get_sso),
         write(update_sso, idempotent=True),
         write(add_sso_domain),
