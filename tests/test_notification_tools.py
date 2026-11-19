@@ -1,4 +1,4 @@
-"""Workflow notification recipient tools call the right Bentra endpoints."""
+"""Workflow notification tools call the right Bentra endpoints."""
 
 import json
 
@@ -11,43 +11,43 @@ WF = "11111111-1111-1111-1111-111111111111"
 API = "/orgs/acme/api/v1/"
 
 
-async def test_list_add_remove(server, bentra):
-    await server.call_tool("list_notification_recipients", {"workflow_id": WF})
+async def test_get_and_update(server, bentra):
+    await server.call_tool("get_workflow_notifications", {"workflow_id": WF})
     await server.call_tool(
-        "add_notification_recipient",
-        {"workflow_id": WF, "event": "failed", "email": "ops@example.com"},
-    )
-    await server.call_tool(
-        "add_notification_recipient", {"workflow_id": WF, "event": "approved", "user": "alice"}
-    )
-    await server.call_tool(
-        "remove_notification_recipient", {"workflow_id": WF, "recipient_id": "7"}
+        "update_workflow_notifications",
+        {
+            "workflow_id": WF,
+            "events": [
+                {"key": "run_failed", "enabled": True, "users": ["alice"],
+                 "groups": ["devops"], "emails": ["ops@example.com"]},
+                {"key": "request_approved", "enabled": False},
+            ],
+        },
     )
     calls = [(c.method, c.url.path, json.loads(c.content or b"null")) for c in bentra.calls]
     assert calls == [
         ("GET", f"{API}workflows/{WF}/notifications/", None),
         (
-            "POST",
+            "PUT",
             f"{API}workflows/{WF}/notifications/",
-            {"event": "failed", "email": "ops@example.com"},
+            {
+                "events": [
+                    {"key": "run_failed", "enabled": True, "include_workflow_admins": False,
+                     "recipients": {"users": ["alice"], "groups": ["devops"],
+                                    "emails": ["ops@example.com"]}},
+                    {"key": "request_approved", "enabled": False,
+                     "include_workflow_admins": False,
+                     "recipients": {"users": [], "groups": [], "emails": []}},
+                ]
+            },
         ),
-        ("POST", f"{API}workflows/{WF}/notifications/", {"event": "approved", "user": "alice"}),
-        ("DELETE", f"{API}workflows/{WF}/notifications/7/", None),
     ]
 
 
-async def test_add_takes_exactly_one_of_user_or_email(server, bentra):
-    for args in ({}, {"user": "a", "email": "b@c.d"}):
-        with pytest.raises(ToolError, match="exactly one"):
-            await server.call_tool(
-                "add_notification_recipient", {"workflow_id": WF, "event": "failed", **args}
-            )
-    assert bentra.calls == []
-
-
-async def test_remove_needs_a_numeric_id(server, bentra):
-    with pytest.raises(ToolError, match="numeric"):
+async def test_unknown_event_is_refused_before_calling_bentra(server, bentra):
+    with pytest.raises(ToolError):
         await server.call_tool(
-            "remove_notification_recipient", {"workflow_id": WF, "recipient_id": "x"}
+            "update_workflow_notifications",
+            {"workflow_id": WF, "events": [{"key": "failed", "enabled": True}]},
         )
     assert bentra.calls == []

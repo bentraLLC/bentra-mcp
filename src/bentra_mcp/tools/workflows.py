@@ -170,8 +170,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def get_workflow_settings(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Intake settings. Request workflows: API intake, form visibility, request
         portal listing and category, form icon, approval (require_approvers,
-        required_approvals), auto-deploy and notifications. Job workflows: manual
-        trigger / API intake and schedule."""
+        required_approvals) and auto-deploy. Job workflows: manual trigger / API intake and
+        schedule. Notifications: get_workflow_notifications."""
         return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/settings/")
 
     async def update_workflow_settings(
@@ -253,17 +253,12 @@ def build(client: BentraClient) -> list[ToolSpec]:
             ),
         ] = None,
         auto_deploy_on_approval: bool | None = None,
-        notify_submission: bool | None = None,
-        notify_approval: bool | None = None,
-        notify_rejection: bool | None = None,
-        notify_completion: bool | None = None,
-        notify_failure: bool | None = None,
         manual_trigger_enabled: bool | None = None,
         schedule: Schedule | None = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Change only the settings you pass; everything else stays as is. Form, portal,
-        approval and notification settings apply to request workflows; manual_trigger_enabled
+        """Change only the settings you pass; everything else stays as is. Form, portal
+        and approval settings apply to request workflows; manual_trigger_enabled
         and schedule to job workflows. Passing a setting of the other type is rejected.
         Approvers themselves are managed with add_approver."""
         changes = {
@@ -284,11 +279,6 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 "required_approvals": required_approvals,
                 "allow_self_approval": allow_self_approval,
                 "auto_deploy_on_approval": auto_deploy_on_approval,
-                "notify_submission": notify_submission,
-                "notify_approval": notify_approval,
-                "notify_rejection": notify_rejection,
-                "notify_completion": notify_completion,
-                "notify_failure": notify_failure,
                 "manual_trigger_enabled": manual_trigger_enabled,
             }.items()
             if value is not None

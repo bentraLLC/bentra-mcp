@@ -4,7 +4,7 @@ workspaces see its form. Users are named by username or email; groups by name.""
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from ..client import BentraClient
 from . import Org, ToolSpec, destructive, read, uid, write
@@ -23,6 +23,31 @@ PermissionId = Annotated[
         "list_workflow_permissions."
     ),
 ]
+
+
+NotificationEventKey = Literal[
+    "request_submitted", "request_approved", "request_rejected", "request_cancelled",
+    "run_started", "run_completed", "run_failed", "run_cancelled", "run_approval_needed",
+]
+
+
+class NotificationEventUpdate(BaseModel):
+    key: NotificationEventKey
+    enabled: bool
+    include_workflow_admins: bool = Field(
+        default=False, description="Also email everyone with the Admin role on the workflow."
+    )
+    users: list[str] = Field(default=[], description="Usernames or emails of org members.")
+    groups: list[str] = Field(default=[], description="Group names or ids.")
+    emails: list[str] = Field(default=[], description="Email addresses.")
+
+    def to_body(self) -> dict[str, Any]:
+        return {
+            "key": self.key,
+            "enabled": self.enabled,
+            "include_workflow_admins": self.include_workflow_admins,
+            "recipients": {"users": self.users, "groups": self.groups, "emails": self.emails},
+        }
 
 
 def _one_of(user: str | None, group: str | None) -> dict[str, str]:
@@ -131,50 +156,36 @@ def build(client: BentraClient) -> list[ToolSpec]:
             org, path(workflow_id, f"form-visibility/{uid(entry_id, 'entry_id')}/")
         )
 
-    async def list_notification_recipients(
+    async def get_workflow_notifications(
         workflow_id: WorkflowId, org: Org = None
     ) -> dict[str, Any]:
-        """Extra people emailed about a workflow's events, besides the defaults (approvers on
-        submission; the requester on approval, rejection, completion and failure). Jobs email
-        only these."""
+        """Each notification event of a workflow (request_submitted, request_approved,
+        request_rejected, request_cancelled for request workflows; run_started, run_completed,
+        run_failed, run_cancelled, run_approval_needed for all): whether it is enabled, its
+        automatic recipients (worked out by Bentra: the requestor, the approvers), whether the
+        workflow's Admins are also emailed, and its additional recipients (users, groups,
+        email addresses)."""
         return await client.get(org, path(workflow_id, "notifications/"))
 
-    async def add_notification_recipient(
+    async def update_workflow_notifications(
         workflow_id: WorkflowId,
-        event: Annotated[
-            Literal["submitted", "approved", "rejected", "completed", "failed"],
-            Field(description="Which event they hear about."),
+        events: Annotated[
+            list[NotificationEventUpdate],
+            Field(description="The events to change; events you leave out stay as they are."),
         ],
-        user: User = None,
-        email: Annotated[
-            str | None,
-            Field(
-                description="An email address: a member's or one at the org's verified "
-                "domains; any address on Business and up."
-            ),
-        ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Email an org member (user) or an address (email) when the event happens."""
-        if bool(user) == bool(email):
-            raise ToolError("Pass exactly one of user or email.")
-        body = {"event": event, **({"user": user} if user else {"email": email})}
-        return await client.post(org, path(workflow_id, "notifications/"), body)
-
-    async def remove_notification_recipient(
-        workflow_id: WorkflowId,
-        recipient_id: Annotated[str, Field(description="`id` from list_notification_recipients.")],
-        org: Org = None,
-    ) -> dict[str, Any]:
-        """Stop emailing that recipient about that event."""
-        if not str(recipient_id).isdigit():
-            raise ToolError("recipient_id: use the numeric id from list_notification_recipients.")
-        return await client.delete(org, path(workflow_id, f"notifications/{recipient_id}/"))
+        """Change notification events. Each event you pass is replaced whole: its additional
+        recipients become exactly the users, groups and emails given, so call
+        get_workflow_notifications first and pass the existing ones to keep them. All or
+        nothing. Outside addresses: members' and the org's verified domains on every plan,
+        any address on Business and up."""
+        body = {"events": [event.to_body() for event in events]}
+        return await client.put(org, path(workflow_id, "notifications/"), body)
 
     return [
-        read(list_notification_recipients),
-        write(add_notification_recipient),
-        destructive(remove_notification_recipient, idempotent=True),
+        read(get_workflow_notifications),
+        destructive(update_workflow_notifications, idempotent=True),
         read(list_approvers),
         write(add_approver),
         destructive(remove_approver, idempotent=True),
