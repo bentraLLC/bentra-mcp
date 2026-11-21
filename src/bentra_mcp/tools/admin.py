@@ -32,8 +32,18 @@ MemberId = Annotated[str, Field(description="Membership `id` from list_members."
 DomainId = Annotated[str, Field(description="Domain `id` from get_sso (starts with org_domain_).")]
 CategoryId = Annotated[str, Field(description="Category `id` from list_form_categories.")]
 FormIconName = Literal[
-    "file-text", "cloud", "server", "database", "layout-grid", "shield", "lock", "users",
-    "code-xml", "git-branch", "key-round", "zap",
+    "file-text",
+    "cloud",
+    "server",
+    "database",
+    "layout-grid",
+    "shield",
+    "lock",
+    "users",
+    "code-xml",
+    "git-branch",
+    "key-round",
+    "zap",
 ]
 JitRole = Literal["off", "requester", "member"]
 SetupIntent = Literal["sso", "dsync", "domain_verification"]
@@ -182,9 +192,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         body = {k: v for k, v in {"name": name, "icon": icon}.items() if v is not None}
         if not body:
             raise ToolError("Pass name or icon.")
-        return await client.patch(
-            org, f"form-categories/{uid(category_id, 'category_id')}/", body
-        )
+        return await client.patch(org, f"form-categories/{uid(category_id, 'category_id')}/", body)
 
     async def reorder_form_categories(
         category_ids: Annotated[
@@ -320,9 +328,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """A workspace's direct members and their role, paged (`count`, `next`, `results`);
         `query` matches username or email. People who are in it through a group are not
         listed here: see list_workspace_groups."""
-        return await client.get(
-            org, f"workspaces/{workspace}/members/", q=query or None, page=page
-        )
+        return await client.get(org, f"workspaces/{workspace}/members/", q=query or None, page=page)
 
     async def list_workspace_groups(
         workspace: Workspace,
@@ -333,9 +339,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Groups with access to a workspace, with their role and `member_count`, paged.
         Change or remove one with grant_group_workspace_access /
         revoke_group_workspace_access."""
-        return await client.get(
-            org, f"workspaces/{workspace}/groups/", q=query or None, page=page
-        )
+        return await client.get(org, f"workspaces/{workspace}/groups/", q=query or None, page=page)
 
     async def add_workspace_member(
         workspace: Workspace,
@@ -344,8 +348,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         groups: Annotated[
             list[str] | None,
-            Field(description="Group UUIDs or names: their members follow the group.",
-                  max_length=100),
+            Field(
+                description="Group UUIDs or names: their members follow the group.", max_length=100
+            ),
         ] = None,
         role: WorkspaceRole = "member",
         org: Org = None,

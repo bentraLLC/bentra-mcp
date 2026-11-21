@@ -26,8 +26,15 @@ PermissionId = Annotated[
 
 
 NotificationEventKey = Literal[
-    "request_submitted", "request_approved", "request_rejected", "request_cancelled",
-    "run_started", "run_completed", "run_failed", "run_cancelled", "run_approval_needed",
+    "request_submitted",
+    "request_approved",
+    "request_rejected",
+    "request_cancelled",
+    "run_started",
+    "run_completed",
+    "run_failed",
+    "run_cancelled",
+    "run_approval_needed",
 ]
 
 

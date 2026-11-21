@@ -18,8 +18,14 @@ async def test_get_and_update(server, bentra):
         {
             "workflow_id": WF,
             "events": [
-                {"key": "run_failed", "enabled": True, "requestor": False,
-                 "users": ["alice"], "groups": ["devops"], "emails": ["ops@example.com"]},
+                {
+                    "key": "run_failed",
+                    "enabled": True,
+                    "requestor": False,
+                    "users": ["alice"],
+                    "groups": ["devops"],
+                    "emails": ["ops@example.com"],
+                },
                 {"key": "request_approved", "enabled": False, "requestor": True},
             ],
         },
@@ -32,15 +38,22 @@ async def test_get_and_update(server, bentra):
             f"{API}workflows/{WF}/notifications/",
             {
                 "events": [
-                    {"key": "run_failed", "enabled": True,
-                     "rules": {"requestor": False, "approvers": False,
-                               "workflow_admins": False},
-                     "recipients": {"users": ["alice"], "groups": ["devops"],
-                                    "emails": ["ops@example.com"]}},
-                    {"key": "request_approved", "enabled": False,
-                     "rules": {"requestor": True, "approvers": False,
-                               "workflow_admins": False},
-                     "recipients": {"users": [], "groups": [], "emails": []}},
+                    {
+                        "key": "run_failed",
+                        "enabled": True,
+                        "rules": {"requestor": False, "approvers": False, "workflow_admins": False},
+                        "recipients": {
+                            "users": ["alice"],
+                            "groups": ["devops"],
+                            "emails": ["ops@example.com"],
+                        },
+                    },
+                    {
+                        "key": "request_approved",
+                        "enabled": False,
+                        "rules": {"requestor": True, "approvers": False, "workflow_admins": False},
+                        "recipients": {"users": [], "groups": [], "emails": []},
+                    },
                 ]
             },
         ),
