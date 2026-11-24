@@ -15,7 +15,9 @@ from pydantic import Field
 from ..client import BentraClient
 from . import Org, ToolSpec, destructive, read, uid, write
 
-MAX_LOGO_BYTES = 256 * 1024
+# Bentra's limits per portal image (organizations/branding.py MAX_ASSET_BYTES).
+MAX_IMAGE_BYTES = {"icon": 256 * 1024, "logo": 512 * 1024}
+PORTAL_FONTS = Literal["inter", "system", "serif", "ibm_plex_sans", "source_sans_3"]
 LOGO_TYPES = {"png": "image/png", "jpeg": "image/jpeg", "jpg": "image/jpeg", "webp": "image/webp"}
 
 OrgRole = Literal["owner", "admin", "member", "requester"]
@@ -114,14 +116,29 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.patch(org, "me/preferences/", {"theme": theme})
 
     async def get_portal_branding(org: Org = None) -> dict[str, Any]:
-        """The request portal's name, welcome message, accent colour and logo URL."""
+        """The request portal's branding: name, welcome message, brand and accent colours,
+        font, icon and logo URLs, whether the logo is preferred over the icon, and the
+        colours' contrast (accent against white; the text colour used on each)."""
         return await client.get(org, "branding/")
 
     async def update_portal_branding(
         portal_name: Annotated[str | None, Field(max_length=100)] = None,
         welcome_message: Annotated[str | None, Field(max_length=1000)] = None,
+        brand_color: Annotated[
+            str | None,
+            Field(
+                description="Identity colour (the portal's welcome band), hex like #0f172a; "
+                "empty to reset."
+            ),
+        ] = None,
         accent_color: Annotated[
-            str | None, Field(description="Hex colour like #1f6feb; empty to reset.")
+            str | None,
+            Field(description="Buttons, links and focus, hex like #1f6feb; empty to reset."),
+        ] = None,
+        portal_font: PORTAL_FONTS | None = None,
+        prefer_logo: Annotated[
+            bool | None,
+            Field(description="Show the logo rather than the icon in the portal header."),
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
@@ -132,37 +149,48 @@ def build(client: BentraClient) -> list[ToolSpec]:
             for k, v in {
                 "portal_name": portal_name,
                 "welcome_message": welcome_message,
+                "brand_color": brand_color,
                 "accent_color": accent_color,
+                "portal_font": portal_font,
+                "prefer_logo": prefer_logo,
             }.items()
             if v is not None
         }
         if not body:
-            raise ToolError("Pass at least one of portal_name, welcome_message, accent_color.")
+            raise ToolError("Pass at least one branding field to change.")
         return await client.patch(org, "branding/", body)
 
-    async def upload_portal_logo(
+    async def upload_portal_image(
+        kind: Annotated[
+            Literal["icon", "logo"],
+            Field(
+                description="icon: square, for compact spaces and the browser tab; "
+                "logo: the full logo for the portal header."
+            ),
+        ],
         image_base64: Annotated[str, Field(description="The image file's bytes, base64-encoded.")],
         image_format: Literal["png", "jpeg", "jpg", "webp"],
         org: Org = None,
     ) -> dict[str, Any]:
-        """Set the request portal's logo: a PNG, JPEG or WebP image up to 256 KB (SVG isn't
-        accepted). Read the file and pass its bytes base64-encoded."""
+        """Set the request portal's icon (PNG, JPEG or WebP up to 256 KB) or logo (up to
+        512 KB). SVG isn't accepted. Read the file and pass its bytes base64-encoded."""
         try:
             data = base64.b64decode(image_base64, validate=True)
         except (binascii.Error, ValueError) as exc:
             raise ToolError("image_base64 isn't valid base64.") from exc
         if not data:
             raise ToolError("The image is empty.")
-        if len(data) > MAX_LOGO_BYTES:
-            raise ToolError("The logo must be at most 256 KB.")
+        if len(data) > MAX_IMAGE_BYTES[kind]:
+            raise ToolError(f"The {kind} must be at most {MAX_IMAGE_BYTES[kind] // 1024} KB.")
         content_type = LOGO_TYPES[image_format]
         return await client.upload(
-            org, "branding/logo/", "logo", (f"logo.{image_format}", data, content_type)
+            org, f"branding/{kind}/", kind, (f"{kind}.{image_format}", data, content_type)
         )
 
-    async def remove_portal_logo(org: Org = None) -> dict[str, Any]:
-        """Remove the request portal's logo."""
-        return await client.delete(org, "branding/logo/")
+    async def remove_portal_image(kind: Literal["icon", "logo"], org: Org = None) -> dict[str, Any]:
+        """Remove the request portal's icon or logo. The header falls back to the other
+        image, then to the portal name's initial."""
+        return await client.delete(org, f"branding/{kind}/")
 
     # Single sign-on -------------------------------------------------------------------
 
@@ -524,8 +552,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         write(update_preferences, idempotent=True),
         read(get_portal_branding),
         write(update_portal_branding, idempotent=True),
-        write(upload_portal_logo, idempotent=True),
-        destructive(remove_portal_logo, idempotent=True),
+        write(upload_portal_image, idempotent=True),
+        destructive(remove_portal_image, idempotent=True),
         read(list_form_categories),
         write(create_form_category),
         write(update_form_category, idempotent=True),

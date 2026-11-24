@@ -614,7 +614,15 @@ CASES = [
         {},
         {"portal_name": "Acme Help", "accent_color": "#1f6feb"},
     ),
-    ("remove_portal_logo", {}, "DELETE", "branding/logo/", {}, None),
+    ("remove_portal_image", {"kind": "icon"}, "DELETE", "branding/icon/", {}, None),
+    (
+        "update_portal_branding",
+        {"brand_color": "#0f172a", "portal_font": "serif", "prefer_logo": False},
+        "PATCH",
+        "branding/",
+        {},
+        {"brand_color": "#0f172a", "portal_font": "serif", "prefer_logo": False},
+    ),
     ("get_sso", {}, "GET", "sso/", {}, None),
     ("update_sso", {"jit_role": "requester"}, "PATCH", "sso/", {}, {"jit_role": "requester"}),
     ("add_sso_domain", {"domain": "acme.com"}, "POST", "sso/domains/", {}, {"domain": "acme.com"}),
@@ -1015,26 +1023,28 @@ async def test_update_workflow_needs_a_change(server, bentra):
     assert bentra.calls == []
 
 
-async def test_logo_upload_is_multipart(server, bentra):
+async def test_portal_image_upload_is_multipart(server, bentra):
     png = b"\x89PNG\r\n\x1a\nrest"
     await server.call_tool(
-        "upload_portal_logo",
-        {"image_base64": base64.b64encode(png).decode(), "image_format": "png"},
+        "upload_portal_image",
+        {"kind": "icon", "image_base64": base64.b64encode(png).decode(), "image_format": "png"},
     )
     request = bentra.last
     assert request.method == "PUT"
-    assert request.url.path == API + "branding/logo/"
+    assert request.url.path == API + "branding/icon/"
     assert request.headers["content-type"].startswith("multipart/form-data")
     assert png in request.content
 
 
-async def test_logo_upload_validates_before_calling_bentra(server, bentra):
-    too_big = base64.b64encode(b"x" * (256 * 1024 + 1)).decode()
-    for image in ("not base64!", too_big):
-        with pytest.raises(ToolError):
-            await server.call_tool(
-                "upload_portal_logo", {"image_base64": image, "image_format": "png"}
-            )
+async def test_portal_image_upload_validates_before_calling_bentra(server, bentra):
+    for kind, limit in (("icon", 256 * 1024), ("logo", 512 * 1024)):
+        too_big = base64.b64encode(b"x" * (limit + 1)).decode()
+        for image in ("not base64!", too_big):
+            with pytest.raises(ToolError):
+                await server.call_tool(
+                    "upload_portal_image",
+                    {"kind": kind, "image_base64": image, "image_format": "png"},
+                )
     assert bentra.calls == []
 
 

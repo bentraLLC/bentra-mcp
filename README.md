@@ -38,7 +38,7 @@ scope of the endpoint it calls:
 | Scope | Lets the agent |
 |---|---|
 | `read:org` | Workspaces, members, groups, VCS connectors (their repositories, branches and tags), runner pools, portal branding |
-| `manage:org` | Change the organization's description and request-portal branding (name, colour, logo), add organizations to the account |
+| `manage:org` | Change the organization's description and request-portal branding (name, colours, font, icon and logo), add organizations to the account |
 | `manage:connectors` | Rename connectors, change their maintainers and which workspaces can use them, test their connection |
 | `manage:workspaces` | Create and rename workspaces |
 | `manage:members` | Invite members, change roles, workspace members, groups |
@@ -110,7 +110,7 @@ permissions.
   status), `access` (approvers, workflow roles, form sharing), `files` (local workflow files,
   versions, pinning a version), `variables`, `requests` (submit, follow, comment, update,
   approve/reject), `runs` (including logs), `datasets` (job datasets: promote, freeze, data
-  sharing and read grants), `admin` (organization, plan and usage, account organizations, your theme preference, portal branding and logo,
+  sharing and read grants), `admin` (organization, plan and usage, account organizations, your theme preference, portal branding, icon and logo,
   members, invitations, workspaces, groups), `audit` (the organization audit log,
   Enterprise: `list_audit_events`), `modules` (the module registry: inspect,
   register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules).

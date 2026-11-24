@@ -224,8 +224,10 @@ The request portal (`/orgs/<org>/portal/`) is where requesters (portal-only memb
 forms, submit requests and follow them. Members can use it too.
 
 1. Branding (organization admins): update_portal_branding(portal_name, welcome_message,
-   accent_color="#1f6feb"); upload_portal_logo with the image base64-encoded (PNG, JPEG or
-   WebP, up to 256 KB). get_portal_branding to check.
+   brand_color="#0f172a", accent_color="#1f6feb", portal_font, prefer_logo);
+   upload_portal_image(kind="icon" or "logo") with the image base64-encoded (PNG, JPEG or
+   WebP; icon up to 256 KB, logo up to 512 KB). get_portal_branding to check, including
+   the accent's contrast against white.
 2. Categories (organization admins): list_form_categories shows the org's list (new
    organizations start with a default set); create_form_category(name, icon),
    update_form_category, reorder_form_categories, delete_form_category maintain it.

@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- Portal branding: `update_portal_branding` also sets `brand_color`, `portal_font` and
+  `prefer_logo`; `upload_portal_logo` / `remove_portal_logo` become `upload_portal_image` /
+  `remove_portal_image` with `kind` (`icon` up to 256 KB, `logo` up to 512 KB).
 - Workspace members at scale: `list_workspace_members` is paged and takes `query`;
   `add_workspace_member` takes `users` and `groups` lists with one `role` (all or nothing);
   the new `list_workspace_groups` lists the groups with access to a workspace.
