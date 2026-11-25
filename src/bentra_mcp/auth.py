@@ -13,6 +13,7 @@ from .config import Config
 
 LEEWAY_SECONDS = 30
 JWKS_CACHE_SECONDS = 300
+JWKS_TIMEOUT_SECONDS = 5
 
 
 class AuthKitTokenVerifier:
@@ -21,11 +22,17 @@ class AuthKitTokenVerifier:
     def __init__(self, config: Config):
         self._issuer = f"https://{config.authkit_domain}"
         self._audience = config.resource_url
+        self._jwks_url = f"{self._issuer}/oauth2/jwks"
 
     @cached_property
     def _jwks(self) -> jwt.PyJWKClient:
+        # Only the key set is cached (for its lifespan), never keys by kid: PyJWT's per-kid
+        # cache has no expiry, so a key AuthKit removed would stay trusted until a restart.
         return jwt.PyJWKClient(
-            f"{self._issuer}/oauth2/jwks", cache_keys=True, lifespan=JWKS_CACHE_SECONDS
+            self._jwks_url,
+            cache_keys=False,
+            lifespan=JWKS_CACHE_SECONDS,
+            timeout=JWKS_TIMEOUT_SECONDS,
         )
 
     def _decode(self, token: str) -> dict:

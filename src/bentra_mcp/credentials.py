@@ -7,6 +7,7 @@
 
 import time
 from datetime import datetime
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any, Protocol
 
 import httpx2
@@ -22,6 +23,18 @@ NO_ACCESS = (
     "Bentra refused access: you may not belong to that organization, or this agent session "
     "was revoked in Settings > API Access. Sign in again or pick another organization."
 )
+
+
+UNAVAILABLE = (
+    "Bentra can't verify your sign-in right now (its identity provider is unreachable). "
+    "Try again in a minute."
+)
+
+
+def cookieless_jar() -> CookieJar:
+    """The server's HTTP clients are shared by every signed-in user, so they must never keep
+    cookies: one user's response cookie would be sent on the next user's request."""
+    return CookieJar(policy=DefaultCookiePolicy(allowed_domains=[]))
 
 
 class Credentials(Protocol):
@@ -66,6 +79,7 @@ class ExchangedCredentials:
         self._http = httpx2.AsyncClient(
             base_url=config.exchange_base,
             headers={"Authorization": f"Bearer {config.service_token}"},
+            cookies=cookieless_jar(),
             timeout=config.timeout_seconds,
             transport=transport,
         )
@@ -90,9 +104,17 @@ class ExchangedCredentials:
             raise ToolError(NO_ACCESS)
         if response.status_code == 429:
             raise ToolError("Too many sign-in checks against Bentra; wait a minute.")
+        if response.status_code == 503:
+            raise ToolError(UNAVAILABLE)
         if response.status_code >= 400:
             raise ToolError(f"Bentra sign-in exchange failed (HTTP {response.status_code}).")
-        return response.json()
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise ToolError("Bentra sent an unexpected sign-in exchange response.") from exc
+        if not isinstance(body, dict):
+            raise ToolError("Bentra sent an unexpected sign-in exchange response.")
+        return body
 
     async def token_for(self, org: str) -> str:
         access, sub = self._access()
@@ -102,6 +124,8 @@ class ExchangedCredentials:
         if cached and cached[1] - REFRESH_MARGIN_SECONDS > now:
             return cached[0]
         body = await self._exchange("token/", {"subject_token": access.token, "organization": org})
+        if not isinstance(body.get("token"), str):
+            raise ToolError("Bentra sent an unexpected sign-in exchange response.")
         expires = _epoch(body.get("expires_at")) or now + REFRESH_MARGIN_SECONDS * 2
         _store(self._tokens, key, (body["token"], expires), now)
         return body["token"]

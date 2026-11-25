@@ -10,7 +10,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from .auth import RateLimiter
 from .config import ORG_SLUG, Config
-from .credentials import Credentials
+from .credentials import Credentials, cookieless_jar
 
 USER_AGENT = "bentra-mcp/0.5.0"
 
@@ -78,6 +78,7 @@ class BentraClient:
         self._http = httpx2.AsyncClient(
             base_url=config.url,
             headers={"Accept": "application/json", "User-Agent": USER_AGENT},
+            cookies=cookieless_jar(),
             timeout=config.timeout_seconds,
             transport=transport,
         )

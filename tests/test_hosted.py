@@ -3,6 +3,7 @@
 import time
 from unittest.mock import patch
 
+import anyio
 import httpx2
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
@@ -234,3 +235,92 @@ def test_token_cache_is_bounded():
         for key in ("a", "b", "c", "d"):
             credentials._store(cache, key, ("x", now + 100), now)
     assert list(cache) == ["b", "c", "d"]
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [(401, r"exchange failed \(HTTP 401\)"), (429, "wait a minute"), (503, "(?i)try again")],
+)
+async def test_exchange_errors_explain_what_to_do(hosted_client, fake, status, message):
+    fake.exchange_status = status
+    with signed_in(), pytest.raises(ToolError, match=message):
+        await hosted_client.get("acme", "workflows/")
+    assert fake.api_calls == []
+
+
+async def test_bentra_unreachable_during_exchange():
+    def down(request):
+        raise httpx2.ConnectError("refused")
+
+    credentials = ExchangedCredentials(HTTP_CONFIG, transport=httpx2.MockTransport(down))
+    with signed_in(), pytest.raises(ToolError, match="Could not reach Bentra"):
+        await credentials.token_for("acme")
+
+
+@pytest.mark.parametrize("body", [b"not json", b'{"no_token": 1}'])
+async def test_a_malformed_exchange_response_is_a_tool_error(body):
+    transport = httpx2.MockTransport(lambda request: httpx2.Response(200, content=body))
+    credentials = ExchangedCredentials(HTTP_CONFIG, transport=transport)
+    with signed_in(), pytest.raises(ToolError, match="unexpected"):
+        await credentials.token_for("acme")
+
+
+async def test_a_revoked_delegated_token_is_dropped_and_then_refused(hosted_client, fake):
+    with signed_in():
+        await hosted_client.get("acme", "runs/")
+        fake.api_status = 401  # Disconnect in Settings revokes the delegated token
+        with pytest.raises(ToolError):
+            await hosted_client.get("acme", "runs/")
+        fake.exchange_status = 403  # ...and the exchange refuses the grant
+        with pytest.raises(ToolError, match="revoked"):
+            await hosted_client.get("acme", "runs/")
+    assert [path for path, _ in fake.exchanges].count("/api/v1/mcp/token/") == 2
+
+
+async def test_cookies_from_one_user_never_reach_another(fake):
+    def handler(request):
+        response = fake.handler(request)
+        if request.url.path.startswith("/orgs/"):
+            response.headers["set-cookie"] = "sessionid=user-a; Path=/"
+        return response
+
+    transport = httpx2.MockTransport(handler)
+    client = BentraClient(
+        HTTP_CONFIG, ExchangedCredentials(HTTP_CONFIG, transport=transport), transport=transport
+    )
+    with signed_in():
+        await client.get("acme", "runs/")
+    with signed_in(subject="user_02"):
+        await client.get("acme", "runs/")
+    assert all("cookie" not in call.headers for call in fake.api_calls)
+    assert len(client._http.cookies) == 0
+    assert len(client.credentials._http.cookies) == 0
+
+
+async def test_concurrent_users_each_get_their_own_token(fake):
+    transport = httpx2.MockTransport(fake.handler)
+    client = BentraClient(
+        HTTP_CONFIG, ExchangedCredentials(HTTP_CONFIG, transport=transport), transport=transport
+    )
+
+    async def call_as(subject: str) -> str:
+        with signed_in(subject=subject, token=f"authkit-{subject}"):
+            await anyio.sleep(0)
+            await client.get("acme", f"runs/{subject}/")
+            return subject
+
+    async with anyio.create_task_group() as tg:
+        for i in range(20):
+            tg.start_soon(call_as, f"user_{i:02}")
+
+    subject_by_token = {
+        body["subject_token"]: n
+        for n, (path, body) in enumerate(fake.exchanges, start=1)
+        if path.endswith("token/")
+    }
+    for call in fake.api_calls:
+        subject = call.url.path.split("/")[-2]
+        token = call.headers["authorization"].removeprefix("Bearer ")
+        n = subject_by_token[f"authkit-{subject}"]
+        assert token == f"delegated-acme-{n}", (subject, token)
+    assert len(subject_by_token) == 20

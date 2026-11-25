@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+- Hosted auth hardening: AuthKit signing keys are no longer cached by `kid` (a key removed
+  from the JWKS stops verifying once the 5-minute key-set cache expires), the JWKS fetch times
+  out after 5 s, the shared HTTP clients never keep cookies (no cookie can cross users), an
+  exchange 503 says Bentra can't verify the sign-in right now, and a malformed exchange
+  response is a tool error.
 - Portal branding: `update_portal_branding` also sets `brand_color`, `portal_font` and
   `prefer_logo`; `upload_portal_logo` / `remove_portal_logo` become `upload_portal_image` /
   `remove_portal_image` with `kind` (`icon` up to 256 KB, `logo` up to 512 KB).

@@ -72,6 +72,7 @@ def signed_in(subject=GRANT_ID, token="authkit-access-token"):
 class FakeHostedBentra:
     orgs: list = field(default_factory=lambda: [{"slug": "acme", "name": "Acme"}])
     exchange_status: int = 200
+    api_status: int = 200
     exchanges: list = field(default_factory=list)
     api_calls: list = field(default_factory=list)
 
@@ -92,4 +93,4 @@ class FakeHostedBentra:
                 json={"token": f"delegated-{org}-{n}", "expires_at": "2099-01-01T00:00:00+00:00"},
             )
         self.api_calls.append(request)
-        return httpx2.Response(200, json={"results": [], "path": path})
+        return httpx2.Response(self.api_status, json={"results": [], "path": path})
