@@ -51,7 +51,7 @@ jobs:
           semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$'
           [[ "$VERSION" =~ $semver ]] || fail "'$VERSION' is not X.Y.Z or X.Y.Z-(alpha|beta|rc).N"
           [ "$GITHUB_REF" = refs/heads/main ] || fail "Release runs from main only (this run is on $GITHUB_REF)"
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          head=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | jq -r .sha)
           [ "$head" = "$GITHUB_SHA" ] || fail "main moved to ${head::7} after this run started; run it again"
           status() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/$1"; }
           [ "$(status "git/ref/tags/v$VERSION")" = 404 ] || fail "tag v$VERSION exists (or could not be checked)"
@@ -377,9 +377,10 @@ jobs:
           [ -z "${JOB_TMP:-}" ] || rm -rf "$JOB_TMP"
 
   # The Helm chart (OCI, GHCR) for this version, then the tag and GitHub Release.
+  # GitHub-hosted: needs only the GitHub token, and has gh (the self-hosted runners don't).
   release:
     needs: [prepare, build, promote]
-    runs-on: [self-hosted, kubernetes, kind]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write   # the tag and GitHub Release
