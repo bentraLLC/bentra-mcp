@@ -84,7 +84,7 @@ Docker Scout, per platform (`scan` job):
 | CRITICAL (fixed or not) | **blocks** |
 | HIGH with a fixed version | **blocks** |
 | HIGH without a fix, MEDIUM, LOW | reported (`scout-<arch>` artifact, `all.sarif.json`) |
-| CISA Known Exploited Vulnerabilities | listed in `kev.md`; blocks if CRITICAL or fixable HIGH |
+| CISA Known Exploited Vulnerabilities | listed in `kev.sarif.json`; blocks if CRITICAL or fixable HIGH |
 
 The gates use `exit-code`, and the job fails if Scout wrote no report: a login failure or scanner error stops the release. CI also runs `uv audit` on every pull request (a fixable advisory in a locked package fails it).
 
