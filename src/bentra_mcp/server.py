@@ -35,7 +35,7 @@ from .tools import (
     workflows,
 )
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 TOOLSET_BUILDERS = {
     "org": org.build,
     "workflows": workflows.build,
