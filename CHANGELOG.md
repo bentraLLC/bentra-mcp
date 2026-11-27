@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.6.0] - 2026-11-27
 - Releases: a manual `release.yml` builds the image once, scans that digest (Docker Scout),
   runs the container suite against it on amd64 and arm64 (runtime, MCP protocol over HTTP and
   stdio, AuthKit sign-in, tenant wiring), copies the same digest to ACR
