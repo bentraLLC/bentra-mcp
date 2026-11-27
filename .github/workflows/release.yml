@@ -304,6 +304,9 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
       DIGEST: ${{ needs.build.outputs.digest }}
       CANDIDATE: candidate-${{ needs.prepare.outputs.short_sha }}
+      # The CLI uploads telemetry from a background process that keeps writing into
+      # AZURE_CONFIG_DIR after a command returns (it raced the cleanup's rm).
+      AZURE_CORE_COLLECT_TELEMETRY: "false"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -336,11 +339,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      # X.Y.Z already on this digest is a re-run finishing a release; on another digest it
+      # would replace a released version, which never happens.
       - name: X.Y.Z is not taken in either registry
         run: |
           for ref in "$ACR_IMAGE:$VERSION" "$GHCR_IMAGE:$VERSION"; do
-            if out=$(docker buildx imagetools inspect "$ref" 2>&1); then
-              echo "::error::$ref already exists. Released versions are never replaced."; exit 1
+            if out=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2>&1); then
+              current=$(jq -r .digest <<<"$out")
+              [ "$current" = "$DIGEST" ] || { echo "::error::$ref is $current. Released versions are never replaced."; exit 1; }
+              echo "::notice::$ref is already this digest (re-run)."
+              continue
             fi
             grep -q 'not found' <<<"$out" || { echo "::error::Could not check $ref: $out"; exit 1; }
           done
@@ -375,7 +383,8 @@ jobs:
         if: always()
         run: |
           az logout >/dev/null 2>&1 || true
-          [ -z "${JOB_TMP:-}" ] || rm -rf "$JOB_TMP"
+          [ -n "${JOB_TMP:-}" ] || exit 0
+          rm -rf "$JOB_TMP" 2>/dev/null || { sleep 5; rm -rf "$JOB_TMP"; }
 
   # The Helm chart (OCI, GHCR) for this version, then the tag and GitHub Release.
   # GitHub-hosted: needs only the GitHub token, and has gh (the self-hosted runners don't).
