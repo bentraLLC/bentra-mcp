@@ -1,6 +1,19 @@
 # Changelog
 
 ## [Unreleased]
+- Releases: a manual `release.yml` builds the image once, scans that digest (Docker Scout),
+  runs the container suite against it on amd64 and arm64 (runtime, MCP protocol over HTTP and
+  stdio, AuthKit sign-in, tenant wiring), copies the same digest to ACR
+  (`acrbentraprod.azurecr.io/bentra-mcp`), signs it with cosign in both registries and only
+  then tags it. Tag pushes no longer publish; main pushes still publish `edge`.
+  `docs/RELEASING.md`.
+- Every registered tool is covered by the tool contract suite, discovered from the server.
+- The hosted server answers GET on the MCP endpoint with 405: in stateless mode it never sends
+  server-initiated messages, and each open GET stream held a connection indefinitely.
+- `BENTRA_TIMEOUT_SECONDS` sets how long a call to Bentra may take (default 30).
+- `opentelemetry-api` 1.45.2 (two denial-of-service advisories in 1.45.0's trace header parsing).
+- The image's base images are pinned by digest, its code is root-owned, Debian security updates
+  are applied at build and pip is removed.
 - Hosted auth hardening: AuthKit signing keys are no longer cached by `kid` (a key removed
   from the JWKS stops verifying once the 5-minute key-set cache expires), the JWKS fetch times
   out after 5 s, the shared HTTP clients never keep cookies (no cookie can cross users), an

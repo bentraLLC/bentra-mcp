@@ -1,0 +1,6 @@
+# actionlint (ci.yml "lint" job): the labels of the bentraLLC self-hosted runners.
+self-hosted-runner:
+  labels:
+    - kubernetes
+    - kind
+    - bentra-release

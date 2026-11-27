@@ -34,7 +34,7 @@ HTTP_CONFIG = Config(
 GRANT_ID = "4e96e993-aaaf-4073-92ab-e26761b5f72b"
 
 
-def sign(private_key=PRIVATE_KEY, **overrides) -> str:
+def sign(private_key=PRIVATE_KEY, headers=None, algorithm="RS256", **overrides) -> str:
     now = int(time.time())
     claims = {
         "iss": f"https://{AUTHKIT}",
@@ -46,7 +46,8 @@ def sign(private_key=PRIVATE_KEY, **overrides) -> str:
         "exp": now + 300,
         **overrides,
     }
-    return jwt.encode({k: v for k, v in claims.items() if v is not None}, private_key, "RS256")
+    claims = {k: v for k, v in claims.items() if v is not None}
+    return jwt.encode(claims, private_key, algorithm, headers=headers)
 
 
 class _Key:
@@ -73,6 +74,7 @@ class FakeHostedBentra:
     orgs: list = field(default_factory=lambda: [{"slug": "acme", "name": "Acme"}])
     exchange_status: int = 200
     api_status: int = 200
+    refused_orgs: set = field(default_factory=set)  # exchange answers 403 for these
     exchanges: list = field(default_factory=list)
     api_calls: list = field(default_factory=list)
 
@@ -87,6 +89,8 @@ class FakeHostedBentra:
             if path.endswith("organizations/"):
                 return httpx2.Response(200, json={"organizations": self.orgs})
             org = body["organization"]
+            if org in self.refused_orgs:
+                return httpx2.Response(403, json={"error": "not a member"})
             n = len(self.exchanges)
             return httpx2.Response(
                 200,

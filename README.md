@@ -71,6 +71,7 @@ Settings come from environment variables:
 | `BENTRA_API_TOKEN` | yes | The token from step 1 |
 | `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin,audit,modules` (default: all) |
 | `BENTRA_READ_ONLY` | no | `true` to expose only read tools |
+| `BENTRA_TIMEOUT_SECONDS` | no | Seconds a call to Bentra may take before the tool fails (default 30) |
 
 **Claude Code**
 
@@ -169,7 +170,7 @@ configuration:
 Give Bentra that environment's API key as `MCP_WORKOS_API_KEY`. See
 https://workos.com/docs/authkit/connect/standalone.
 
-**Kubernetes:** image `ghcr.io/bentrallc/mcp`, chart `oci://ghcr.io/bentrallc/charts/bentra-mcp`:
+**Kubernetes:** image `ghcr.io/bentrallc/mcp` (production: `acrbentraprod.azurecr.io/bentra-mcp`, signed, deploy by digest), chart `oci://ghcr.io/bentrallc/charts/bentra-mcp`:
 
 ```bash
 helm install bentra-mcp oci://ghcr.io/bentrallc/charts/bentra-mcp \
@@ -192,3 +193,6 @@ npx @modelcontextprotocol/inspector uv run bentra-mcp   # poke at it interactive
 ```
 
 `uv run pytest -m integration` is reserved for tests against a real Bentra (`BENTRA_*` set).
+`uv run pytest -m container tests/container` runs a built image (`MCP_IMAGE=<image>@sha256:...`)
+against test doubles. Releases, the tool contract suite and the container suite:
+[docs/RELEASING.md](docs/RELEASING.md).

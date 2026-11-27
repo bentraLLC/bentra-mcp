@@ -114,6 +114,8 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
         "url": _url(env, "BENTRA_URL"),
         "toolsets": _toolsets(env),
         "read_only": env.get("BENTRA_READ_ONLY", "").strip().lower() in _TRUE,
+        # How long a call to Bentra (API or token exchange) may take before the tool fails.
+        "timeout_seconds": float(_int(env, "BENTRA_TIMEOUT_SECONDS", 30)),
     }
 
     if transport == "stdio":

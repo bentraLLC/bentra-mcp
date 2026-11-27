@@ -292,15 +292,39 @@ def transport_security(config: Config) -> TransportSecuritySettings:
     return TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=hosts)
 
 
+def refuse_get_stream(app: ASGIApp, path: str) -> ASGIApp:
+    """405 for GET on the MCP endpoint. In stateless JSON mode the server never sends
+    server-initiated messages, and each request has its own transport, so an open GET stream
+    would only hold a connection (unbounded: the SDK's one-stream-per-session limit has no
+    session to count against). The spec allows 405 here."""
+
+    async def guarded(scope, receive, send):
+        if scope["type"] == "http" and scope["method"] == "GET" and scope["path"] == path:
+            response = JSONResponse(
+                {"error": "method_not_allowed", "error_description": "Use POST."},
+                status_code=405,
+                headers={"Allow": "POST"},
+            )
+            await response(scope, receive, send)
+            return
+        await app(scope, receive, send)
+
+    return guarded
+
+
 def http_app(config: Config, server: MCPServer | None = None) -> ASGIApp:
     server = server or build_server(config)
-    return server.streamable_http_app(
-        streamable_http_path=urlsplit(config.resource_url).path or "/mcp",
+    path = urlsplit(config.resource_url).path or "/mcp"
+    app = server.streamable_http_app(
+        streamable_http_path=path,
         stateless_http=True,
         json_response=True,
         transport_security=transport_security(config),
         host=config.host,
     )
+    guarded = refuse_get_stream(app, path)
+    guarded.router = app.router  # the lifespan stays reachable (tests and uvicorn use it)
+    return guarded
 
 
 def main() -> None:

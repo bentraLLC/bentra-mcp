@@ -84,3 +84,18 @@ def test_unknown_transport():
 def test_bad_port():
     with pytest.raises(ConfigError, match="PORT"):
         load_config({**HTTP, "PORT": "eighty"})
+
+
+def test_upstream_timeout_defaults_to_30_seconds():
+    assert load_config(BASE).timeout_seconds == 30.0
+
+
+def test_upstream_timeout_is_configurable():
+    assert load_config({**BASE, "BENTRA_TIMEOUT_SECONDS": "5"}).timeout_seconds == 5.0
+    assert load_config({**HTTP, "BENTRA_TIMEOUT_SECONDS": "2"}).timeout_seconds == 2.0
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "soon"])
+def test_upstream_timeout_must_be_positive(value):
+    with pytest.raises(ConfigError, match="BENTRA_TIMEOUT_SECONDS"):
+        load_config({**BASE, "BENTRA_TIMEOUT_SECONDS": value})

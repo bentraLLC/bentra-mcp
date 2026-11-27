@@ -324,3 +324,18 @@ async def test_concurrent_users_each_get_their_own_token(fake):
         n = subject_by_token[f"authkit-{subject}"]
         assert token == f"delegated-acme-{n}", (subject, token)
     assert len(subject_by_token) == 20
+
+
+async def test_get_stream_is_refused_in_stateless_mode(asgi):
+    # Stateless JSON mode never sends server-initiated messages; an open GET stream would only
+    # hold a connection (one per request, unbounded). The spec allows 405 here.
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=asgi), base_url="https://mcp.bentra.test"
+    ) as http:
+        with anyio.fail_after(5):
+            response = await http.get(
+                "/mcp",
+                headers={"accept": "text/event-stream", "authorization": f"Bearer {sign()}"},
+            )
+    assert response.status_code == 405
+    assert response.headers["allow"] == "POST"

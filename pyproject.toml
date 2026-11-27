@@ -30,8 +30,11 @@ packages = ["src/bentra_mcp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["integration: talks to a real Bentra (needs BENTRA_* env vars)"]
-addopts = "-m 'not integration'"
+markers = [
+    "integration: talks to a real Bentra (needs BENTRA_* env vars)",
+    "container: runs the built image (needs Docker and MCP_IMAGE=image@sha256:...)",
+]
+addopts = "-m 'not integration and not container'"
 
 [tool.ruff]
 line-length = 100
@@ -43,3 +46,5 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106", "S107"]
+# The container suite drives the docker CLI and passes a container its own /tmp tmpfs.
+"tests/container/*" = ["S105", "S106", "S107", "S108", "S603", "S607"]
