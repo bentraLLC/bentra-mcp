@@ -5,7 +5,9 @@
   runs the container suite against it on amd64 and arm64 (runtime, MCP protocol over HTTP and
   stdio, AuthKit sign-in, tenant wiring), copies the same digest to ACR
   (`acrbentraprod.azurecr.io/bentra-mcp`), signs it with cosign in both registries and only
-  then tags it. Tag pushes no longer publish; main pushes still publish `edge`.
+  then tags it. Pushes (main or tags) no longer publish anything, and there is no `edge` image:
+  `release.yml` is the only workflow that publishes. The chart's image tag defaults to its
+  `appVersion`.
   `docs/RELEASING.md`.
 - Every registered tool is covered by the tool contract suite, discovered from the server.
 - The hosted server answers GET on the MCP endpoint with 405: in stateless mode it never sends

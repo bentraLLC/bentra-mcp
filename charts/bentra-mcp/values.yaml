@@ -1,7 +1,7 @@
 # Hosted Bentra MCP server.
 image:
   repository: ghcr.io/bentrallc/mcp
-  tag: "edge"
+  tag: ""  # empty: the chart's appVersion (the release it came from)
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []

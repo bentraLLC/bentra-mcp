@@ -5,10 +5,9 @@ How bentra-mcp is tested, built and released. Workflows are in `.github/workflow
 | Event | Workflow | Runs | Publishes |
 |---|---|---|---|
 | Pull request | `ci.yml` | test (ruff, unit + tool contract suite), security (dependency audit, gitleaks), chart (Helm lint, kubeconform) | nothing |
-| Push to `main` | `publish.yml` (calls `ci.yml`) | CI, then the edge build | `ghcr.io/bentrallc/mcp:edge` and `:sha-<7>` (the local cluster's `bentra-local` runs `edge`) |
 | Manual, from `main` | `release.yml` (calls `ci.yml`) | prepare + ci → build → scan + test → promote → release | one signed digest in GHCR and ACR as `<version>`, the Helm chart, git tag `v<version>`, GitHub Release |
 
-Pushing a tag publishes nothing. Production (Azure Container Apps) runs only an image `release.yml` promoted to `acrbentraprod.azurecr.io/bentra-mcp`.
+Pushing to `main` or pushing a tag publishes nothing: `release.yml` is the only workflow that publishes (GHCR, ACR, the Helm chart, the GitHub Release). Production (Azure Container Apps) runs only an image `release.yml` promoted to `acrbentraprod.azurecr.io/bentra-mcp`.
 
 ## Cutting a release
 

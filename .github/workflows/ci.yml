@@ -1,6 +1,6 @@
 name: ci
 
-# Pull requests, and every push to main through publish.yml / every release through release.yml.
+# Pull requests, and every release through release.yml (its only other caller).
 # test: ruff, the unit suite and the per-tool contract suite (tests/test_tool_contract.py: every
 # registered tool, discovered from the server). security: dependency audit, secret scan over the
 # full history. chart: Helm lint and schema check. The built image itself is tested in
