@@ -1,6 +1,8 @@
 """The image's stdio transport (a personal API token, one org), driven by the SDK's stdio client
 through `docker run -i`."""
 
+import os
+
 import pytest
 from mcp import Client, StdioServerParameters
 from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS
@@ -15,6 +17,11 @@ API_TOKEN = "stdio-personal-token-secret"
 async def test_stdio_lists_tools_and_calls_one(platform_ref, platform, bentra):
     params = StdioServerParameters(
         command="docker",
+        # The SDK starts the command with only an allowlist of variables (PATH, HOME, ...), so
+        # the docker CLI would lose DOCKER_HOST and miss a daemon that isn't on the default
+        # socket (the self-hosted runners' Docker-in-Docker sidecar). These configure the CLI
+        # on the runner only; the container's own environment is the -e flags below.
+        env={k: v for k, v in os.environ.items() if k.startswith("DOCKER_")},
         args=[
             "run",
             "-i",
