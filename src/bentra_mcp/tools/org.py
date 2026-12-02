@@ -7,7 +7,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from ..client import BentraClient
-from . import Org, ToolSpec, maintainer_body, read, uid, write
+from . import Org, ToolSpec, destructive, maintainer_body, read, uid, write
 
 ConnectorId = Annotated[str, Field(description="Connector UUID (the `id` from list_connectors).")]
 
@@ -68,6 +68,41 @@ def build(client: BentraClient) -> list[ToolSpec]:
         if not body:
             raise ToolError("Pass at least one of name, description, visibility, workspaces.")
         return await client.patch(org, f"connectors/{uid(connector_id, 'connector_id')}/", body)
+
+    async def set_connector_write_access(
+        connector_id: ConnectorId,
+        form_pull_requests: Annotated[
+            bool | None,
+            Field(
+                description="Let Bentra commit form edits to a new branch and open a pull "
+                "request. The GitHub App also needs Contents and Pull requests: Read and write."
+            ),
+        ] = None,
+        workflow_dispatch: Annotated[
+            bool | None,
+            Field(
+                description="Let github_workflow_dispatch steps start GitHub Actions workflows. "
+                "The GitHub App also needs Actions: Read and write."
+            ),
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Turn a connector's opt-in write features on or off (`write_access` in
+        list_connectors). Off by default: Bentra only reads repositories. Turning one on lets
+        Bentra write to the connector's repositories, so confirm with the user first."""
+        body = {
+            k: v
+            for k, v in {
+                "form_pull_requests": form_pull_requests,
+                "workflow_dispatch": workflow_dispatch,
+            }.items()
+            if v is not None
+        }
+        if not body:
+            raise ToolError("Pass form_pull_requests, workflow_dispatch or both.")
+        return await client.patch(
+            org, f"connectors/{uid(connector_id, 'connector_id')}/", {"write_access": body}
+        )
 
     async def add_connector_maintainer(
         connector_id: ConnectorId,
@@ -135,6 +170,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(list_workspaces),
         read(list_connectors),
         write(update_connector, idempotent=True),
+        destructive(set_connector_write_access, idempotent=True),
         write(add_connector_maintainer),
         write(remove_connector_maintainer, idempotent=True),
         write(test_connector, idempotent=True),

@@ -25,6 +25,7 @@ PATTERN_EXAMPLES = {
 # schema doesn't state. Merged over the generated required arguments.
 OVERRIDES: dict[str, dict[str, Any]] = {
     "update_connector": {"name": "Renamed"},
+    "set_connector_write_access": {"workflow_dispatch": True},
     "add_connector_maintainer": {"user": "maintainer@bentra.test"},
     "update_workflow": {"name": "Renamed"},
     "add_approver": {"user": "approver@bentra.test"},

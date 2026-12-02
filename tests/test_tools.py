@@ -325,6 +325,14 @@ CASES = [
         {"name": "GH", "workspaces": ["data"]},
     ),
     (
+        "set_connector_write_access",
+        {"connector_id": CON, "form_pull_requests": True},
+        "PATCH",
+        f"connectors/{CON}/",
+        {},
+        {"write_access": {"form_pull_requests": True}},
+    ),
+    (
         "add_connector_maintainer",
         {"connector_id": CON, "user": "ana@example.com"},
         "POST",
