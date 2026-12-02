@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+- Licensed under Apache-2.0, with contributing guide (DCO sign-off, checked in CI), code of
+  conduct, security policy, support page, issue forms and a pull request template. The image
+  carries `org.opencontainers.image.licenses`.
+- README reorganized; the scope table moved to `docs/scopes.md` and running the HTTP server to
+  `docs/hosting.md`.
+
 ## [0.6.0] - 2026-11-27
 - Releases: a manual `release.yml` builds the image once, scans that digest (Docker Scout),
   runs the container suite against it on amd64 and arm64 (runtime, MCP protocol over HTTP and

@@ -1,0 +1,12 @@
+Bentra MCP Server
+Copyright 2026 Bentra LLC
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+"Bentra" and the Bentra logo are trademarks of Bentra LLC. The Apache License
+does not grant permission to use them (section 6), except as required to
+describe the origin of the work. Forks must not present themselves as Bentra
+or as endorsed by Bentra LLC.
+
+Dependencies are listed with their versions in uv.lock and are distributed under
+their own licenses; each release image also carries an SBOM.

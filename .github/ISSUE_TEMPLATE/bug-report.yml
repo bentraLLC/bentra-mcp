@@ -1,0 +1,51 @@
+name: Bug report
+description: A tool, the hosted sign-in or the chart does something wrong.
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Never paste an API token, an access token or a secret value.** Redact them from logs.
+        Security problems go to [a private advisory](https://github.com/bentraLLC/bentra-mcp/security/advisories/new) instead.
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How you run it
+      options:
+        - Hosted (mcp.bentralabs.com)
+        - Local (uvx, personal API token)
+        - My own deployment (image or Helm chart)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release, image tag or commit. "Hosted" is fine for the hosted server.
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client
+      placeholder: "Claude Code 2.x, Cursor, Claude Desktop, ..."
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: Tool, resource or prompt involved
+      placeholder: "create_workflow"
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you asked the agent, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error or logs
+      description: The tool's error and any server logs. Redact tokens and secrets.
+      render: text

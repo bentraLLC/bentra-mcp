@@ -10,3 +10,5 @@ keywords:
 home: https://github.com/bentraLLC/bentra-mcp
 sources:
   - https://github.com/bentraLLC/bentra-mcp
+annotations:
+  artifacthub.io/license: Apache-2.0

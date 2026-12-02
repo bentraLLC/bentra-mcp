@@ -30,6 +30,7 @@ COPY --from=build /app /app
 ARG BENTRA_RELEASE=""
 LABEL org.opencontainers.image.title="bentra-mcp" \
       org.opencontainers.image.source="https://github.com/bentraLLC/bentra-mcp" \
+      org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.revision="${BENTRA_RELEASE}"
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \

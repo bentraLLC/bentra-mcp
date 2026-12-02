@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/bentraLLC/bentra-mcp/security/advisories/new
+    about: Report privately. Never open a public issue for a vulnerability.
+  - name: Questions and discussion
+    url: https://github.com/bentraLLC/bentra-mcp/discussions
+    about: Ask how to connect a client or use the tools.
+  - name: Bentra documentation
+    url: https://docs.bentralabs.com
+    about: Workflows, API tokens and the Bentra service.

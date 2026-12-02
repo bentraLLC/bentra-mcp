@@ -1,0 +1,30 @@
+# Scopes
+
+Hosted sign-ins get a short-lived token with these scopes (everything except skipping approval;
+the delete scopes only if you tick **Also allow deleting** on the consent page). Each tool needs the
+scope of the endpoint it calls:
+
+| Scope | Lets the agent |
+|---|---|
+| `read:org` | Workspaces, members, groups, VCS connectors (their repositories, branches and tags), runner pools, portal branding |
+| `manage:org` | Change the organization's description and request-portal branding (name, colours, font, icon and logo), add organizations to the account |
+| `manage:connectors` | Rename connectors, change their maintainers and which workspaces can use them, test their connection |
+| `manage:workspaces` | Create and rename workspaces |
+| `manage:members` | Invite members, change roles, workspace members, groups |
+| `read:workflows` | List workflows, read files, settings, versions, approvers, form sharing, the form schema |
+| `edit:workflows` | Create workflows (local or repo-backed), change details, settings and status, edit files, publish versions |
+| `manage:workflow_access` | Change approvers, workflow roles and which workspaces see a form |
+| `read:variables` / `edit:variables` | Read / manage variable collections and workflow variables |
+| `read:requests` | List and read form submissions, their history and comments |
+| `comment:requests` | Comment on requests |
+| `submit:workflow_requests` | Submit forms, update and cancel your own requests |
+| `approve:workflow_requests` | Approve, reject, or request changes (as a designated approver) |
+| `read:runs` / `manage:runs` | Follow runs and read their logs / re-run and cancel them |
+| `trigger:workflow_runs` | Start job workflows |
+| `manage:data_sharing` | Promote or freeze job datasets, change data sharing and read grants |
+| `read:modules` | The module registry: modules, versions, actions (with the auth each module accepts), publications |
+| `manage:modules` | Register modules, change their source and details, refresh them |
+| `publish:modules` | Validate modules, choose the active version, deprecate or revoke versions (releases come from `version` in module.yaml) |
+| `delete:workflows` / `delete:variables` / `delete:workspaces` | Delete workflows, variable collections and variables, workspaces (opt-in) |
+| `remove:members` | Remove members from the organization or a workspace (opt-in) |
+| `delete:org` | Delete the organization, owners only (opt-in) |

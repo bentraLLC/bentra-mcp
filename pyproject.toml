@@ -4,7 +4,8 @@ version = "0.6.0"
 description = "MCP server that lets AI agents work in Bentra as you, through the Bentra API"
 readme = "README.md"
 requires-python = ">=3.12"
-license = "LicenseRef-Proprietary"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 dependencies = [
     "mcp==2.2.0",
     "httpx2>=2.13,<3",
