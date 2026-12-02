@@ -11,7 +11,7 @@ the organization's audit log.
 Report it privately, never in a public issue, pull request or discussion:
 
 - [Open a private security advisory](https://github.com/bentraLLC/bentra-mcp/security/advisories/new) on this repository, or
-- email security@bentralabs.com.
+- email contact@bentralabs.com.
 
 Include the version, whether you use the hosted server (mcp.bentralabs.com), a local install
 or your own deployment of the chart, and how to reproduce it. We acknowledge reports within
@@ -20,7 +20,7 @@ release a fix before disclosing.
 
 In scope: this repository's code, image and Helm chart, and the hosted server at
 mcp.bentralabs.com. Problems in the Bentra service itself (app.bentralabs.com) go to
-security@bentralabs.com as well.
+contact@bentralabs.com as well.
 
 ## Supported versions
 
