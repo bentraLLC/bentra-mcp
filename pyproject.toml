@@ -1,6 +1,6 @@
 [project]
 name = "bentra-mcp"
-version = "0.6.0"
+version = "0.7.0"
 description = "MCP server that lets AI agents work in Bentra as you, through the Bentra API"
 readme = "README.md"
 requires-python = ">=3.12"

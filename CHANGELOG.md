@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0] - 2026-12-07
+- Connectors: the new `set_connector_write_access` tool (destructive) turns a connector's
+  opt-in write features on or off: `form_pull_requests` and `workflow_dispatch`. Bentra 1.1.1+
+  makes connectors read-only by default; `list_connectors` shows them as `write_access`.
+- Open-source repository files (Apache-2.0); contact@bentralabs.com for conduct, security and
+  support.
+
 ## [Unreleased]
 - Licensed under Apache-2.0, with contributing guide (DCO sign-off, checked in CI), code of
   conduct, security policy, support page, issue forms and a pull request template. The image
