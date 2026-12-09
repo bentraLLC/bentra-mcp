@@ -22,14 +22,14 @@ The image is built **once**; every later job works on that digest, and nothing r
 
 | Job | Runner | What it does | Blocks the release when |
 |---|---|---|---|
-| prepare | self-hosted | version is SemVer (the input only reaches the shell as an environment variable), run is on `main` at main's head, tag and release `v<version>` unused, version matches `pyproject.toml` and `server.VERSION`; records the SDK version, protocol versions and tool count for the summary | any check fails |
+| prepare | `ubuntu-24.04` | version is SemVer (the input only reaches the shell as an environment variable), run is on `main` at main's head, tag and release `v<version>` unused, version matches `pyproject.toml` and `server.VERSION`; records the SDK version, protocol versions and tool count for the summary | any check fails |
 | ci | GitHub-hosted | the whole `ci.yml`, in parallel with prepare | any CI check fails |
-| build | self-hosted | buildx `linux/amd64` + `linux/arm64` to GHCR as `candidate-<7>` only, with SBOM (`sbom: true`) and SLSA provenance (`provenance: mode=max`); `check_image_index.sh` confirms both platforms and attestations | a platform or attestation is missing |
-| scan | self-hosted, per platform | Docker Scout on `registry://ghcr.io/bentrallc/mcp@<digest>` | see "Vulnerability policy" |
-| test | `ubuntu-24.04` (amd64, what Azure runs), self-hosted (arm64) | the container suite against the candidate (below) | any test fails |
-| promote | self-hosted, the only job with Azure access | `X.Y.Z` free in both registries; copy to `ACR:candidate-<7>`; ACR digest must equal the tested digest; platforms/SBOM/provenance re-checked in ACR; cosign signs the digest in ACR and GHCR and verifies both; then tags `X.Y.Z` | any check fails |
-| release | self-hosted | Helm chart stamped with the version, pushed to `oci://ghcr.io/bentrallc/charts`; `gh release create v<version>` with the CHANGELOG section, digests and verify command | |
-| summary | self-hosted, always | version, commit, SDK and protocol versions, transports, tools, digest, each stage, container results per area and platform, ACR digest | |
+| build | `ubuntu-24.04` | buildx `linux/amd64` + `linux/arm64` to GHCR as `candidate-<7>` only, with SBOM (`sbom: true`) and SLSA provenance (`provenance: mode=max`); `check_image_index.sh` confirms both platforms and attestations | a platform or attestation is missing |
+| scan | `ubuntu-24.04`, per platform | Docker Scout on `registry://ghcr.io/bentrallc/mcp@<digest>` | see "Vulnerability policy" |
+| test | `ubuntu-24.04` (amd64, what Azure runs), `ubuntu-24.04-arm` (arm64) | the container suite against the candidate (below) | any test fails |
+| promote | `ubuntu-24.04`, the only job with Azure access | `X.Y.Z` free in both registries; copy to `ACR:candidate-<7>`; ACR digest must equal the tested digest; platforms/SBOM/provenance re-checked in ACR; cosign signs the digest in ACR and GHCR and verifies both; then tags `X.Y.Z` | any check fails |
+| release | `ubuntu-24.04` | Helm chart stamped with the version, pushed to `oci://ghcr.io/bentrallc/charts`; `gh release create v<version>` with the CHANGELOG section, digests and verify command | |
+| summary | `ubuntu-24.04`, always | version, commit, SDK and protocol versions, transports, tools, digest, each stage, container results per area and platform, ACR digest | |
 
 Build args are recorded in the provenance, so they never carry a secret (`APT_REFRESH`, `BENTRA_RELEASE` only).
 

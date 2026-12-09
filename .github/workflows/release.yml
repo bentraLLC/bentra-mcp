@@ -32,7 +32,7 @@ env:
 
 jobs:
   prepare:
-    runs-on: [self-hosted, kubernetes, kind]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -92,7 +92,7 @@ jobs:
   # The candidate: pushed to GHCR as candidate-<7> only. X.Y.Z is added after every check passed.
   build:
     needs: [prepare, ci]
-    runs-on: [self-hosted, kubernetes, kind]
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
@@ -137,7 +137,7 @@ jobs:
   # everything else, unfixed findings and CISA KEV. Exceptions: OpenVEX files in .github/vex/.
   scan:
     needs: build
-    runs-on: [self-hosted, kubernetes, kind]
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -251,7 +251,7 @@ jobs:
       matrix:
         include:
           - {platform: linux/amd64, arch: amd64, runner: '["ubuntu-24.04"]'}
-          - {platform: linux/arm64, arch: arm64, runner: '["self-hosted","kubernetes","kind"]'}
+          - {platform: linux/arm64, arch: arm64, runner: '["ubuntu-24.04-arm"]'}
     runs-on: ${{ fromJSON(matrix.runner) }}
     steps:
       - uses: actions/checkout@v5
@@ -292,7 +292,7 @@ jobs:
   # signs it in both registries, verifies the signatures, then adds the X.Y.Z tags.
   promote:
     needs: [prepare, build, scan, test]
-    runs-on: [self-hosted, kubernetes, kind]
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -387,7 +387,7 @@ jobs:
           rm -rf "$JOB_TMP" 2>/dev/null || { sleep 5; rm -rf "$JOB_TMP"; }
 
   # The Helm chart (OCI, GHCR) for this version, then the tag and GitHub Release.
-  # GitHub-hosted: needs only the GitHub token, and has gh (the self-hosted runners don't).
+  # Needs only the GitHub token.
   release:
     needs: [prepare, build, promote]
     runs-on: ubuntu-24.04
@@ -445,7 +445,7 @@ jobs:
   summary:
     needs: [prepare, ci, build, scan, test, promote, release]
     if: always()
-    runs-on: [self-hosted, kubernetes, kind]
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
