@@ -3,6 +3,7 @@ that org's token from the credentials, and turns HTTP failures into ToolErrors t
 model (and the user) what went wrong. Tokens never appear in any message."""
 
 import re
+from importlib.metadata import version
 from typing import Any
 
 import httpx2
@@ -12,7 +13,7 @@ from .auth import RateLimiter
 from .config import ORG_SLUG, Config
 from .credentials import Credentials, cookieless_jar
 
-USER_AGENT = "bentra-mcp/0.7.0"
+USER_AGENT = f"bentra-mcp/{version('bentra-mcp')}"
 
 
 def _detail(response: httpx2.Response) -> str:

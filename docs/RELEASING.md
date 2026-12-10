@@ -1,35 +1,52 @@
-# CI, image publishing and releases
+# CI, image publishing, releases and deploys
 
-How bentra-mcp is tested, built and released. Workflows are in `.github/workflows/`.
+How bentra-mcp is tested, built, released and deployed. Workflows are in `.github/workflows/`.
 
 | Event | Workflow | Runs | Publishes |
 |---|---|---|---|
-| Pull request | `ci.yml` | test (ruff, unit + tool contract suite), security (dependency audit, gitleaks), chart (Helm lint, kubeconform) | nothing |
-| Manual, from `main` | `release.yml` (calls `ci.yml`) | prepare + ci → build → scan + test → promote → release | one signed digest in GHCR and ACR as `<version>`, the Helm chart, git tag `v<version>`, GitHub Release |
+| Pull request | `ci.yml`, `pr-title.yml` | test (ruff, unit + tool contract suite), security (dependency audit, gitleaks), chart (Helm lint, kubeconform), DCO; the title is a Conventional Commit | nothing |
+| Push to `main` (merged pull request) | `release.yml` (calls `ci.yml`, then `deploy.yml`) | prepare (semantic-release) + ci → build → scan + test → promote → release → deploy | when the commits call for a version: one signed digest in GHCR and ACR as `<version>`, the Helm chart, git tag `v<version>`, GitHub Release, then production (`bentra-prod-mcp`) |
+| Manual, from `main` | `deploy.yml` | deploy (or roll back to) a released version | production |
 
-Pushing to `main` or pushing a tag publishes nothing: `release.yml` is the only workflow that publishes (GHCR, ACR, the Helm chart, the GitHub Release). Production (Azure Container Apps) runs only an image `release.yml` promoted to `acrbentraprod.azurecr.io/bentra-mcp`.
+Nobody picks a version and nobody deploys by hand. A tag pushed by hand publishes nothing, and the `v*` tag ruleset refuses it anyway. Production (Azure Container Apps) runs only an image that `release.yml` promoted to `acrbentraprod.azurecr.io/bentra-mcp` and signed.
 
-## Cutting a release
+## Releasing
 
-1. Bump the version in `pyproject.toml`, `server.VERSION` and `client.USER_AGENT` (the server reports `server.VERSION` in `/healthz` and `serverInfo`; prepare refuses a mismatch) and add a `## [X.Y.Z]` section to `CHANGELOG.md` (it becomes the release notes). Merge to `main`.
-2. Run it:
+1. **Title the pull request** as a Conventional Commit (`pr-title` checks it). It is squash-merged, and the title becomes the commit on `main` that decides the version:
 
-   ```bash
-   gh workflow run release.yml -R bentraLLC/bentra-mcp --ref main -f version=0.6.0
-   ```
+   | Commits since the last tag include | Next version |
+   |---|---|
+   | `type!:` or a `BREAKING CHANGE:` footer | major |
+   | `feat:` | minor |
+   | `fix:` or `perf:` | patch |
+   | only `docs:`, `test:`, `ci:`, `build:`, `chore:`, `refactor:`, `style:` | none: nothing is released or deployed |
+
+2. **Merge.** The Release run starts on its own. Check it once in a while: `gh run list -R bentraLLC/bentra-mcp -w release.yml -L 1`. Its summary shows the version, digest, each stage and the deploy result.
+
+3. **If it failed**, read the run summary:
+   - **Before the tag** (prepare through promote): nothing was tagged or deployed. Fix in a new pull request titled `fix:`, `ci:` or `build:` and merge it. The next run computes from the same last tag and cuts the **same version**. A transient failure: **Re-run failed jobs**.
+   - **deploy `rolled_back`:** production is back on the previous image. Fix in a pull request; the next version deploys.
+   - **deploy `rollback_failed`:** production needs a person; see "Deploy and roll back".
+
+semantic-release (`.releaserc.json`, `.github/scripts/next_release.mjs`, versions pinned in `release.yml`) **only computes**: it runs as a dry run, and no plugin commits or pushes. The tag is created last, by the `release` job. The version is not in the source:
+- `pyproject.toml` and the chart stay at `0.0.0`.
+- Each job that builds or tests the release stamps the version into its checkout (`.github/scripts/stamp_version.sh`: `uv version`, the chart's `version`/`appVersion`/image tag).
+- The server reports the installed package's version (`importlib.metadata`) in `/healthz`, `serverInfo` and the User-Agent.
+- The GitHub Release notes (semantic-release's, grouped by type) are the changelog.
 
 The image is built **once**; every later job works on that digest, and nothing reaches ACR unless every check before it passed.
 
 | Job | Runner | What it does | Blocks the release when |
 |---|---|---|---|
-| prepare | `ubuntu-24.04` | version is SemVer (the input only reaches the shell as an environment variable), run is on `main` at main's head, tag and release `v<version>` unused, version matches `pyproject.toml` and `server.VERSION`; records the SDK version, protocol versions and tool count for the summary | any check fails |
+| prepare | `ubuntu-24.04` | runs on `main`; semantic-release computes the version and notes; tag and release `v<version>` unused; records the SDK version, protocol versions and tool count for the summary | any check fails. No release-worthy commits: every later job but ci is skipped |
 | ci | GitHub-hosted | the whole `ci.yml`, in parallel with prepare | any CI check fails |
-| build | `ubuntu-24.04` | buildx `linux/amd64` + `linux/arm64` to GHCR as `candidate-<7>` only, with SBOM (`sbom: true`) and SLSA provenance (`provenance: mode=max`); `check_image_index.sh` confirms both platforms and attestations | a platform or attestation is missing |
+| build | `ubuntu-24.04` | stamps the version; buildx `linux/amd64` + `linux/arm64` to GHCR as `candidate-<7>` only, with SBOM (`sbom: true`) and SLSA provenance (`provenance: mode=max`); `check_image_index.sh` confirms both platforms and attestations | a platform or attestation is missing |
 | scan | `ubuntu-24.04`, per platform | Docker Scout on `registry://ghcr.io/bentrallc/mcp@<digest>` | see "Vulnerability policy" |
 | test | `ubuntu-24.04` (amd64, what Azure runs), `ubuntu-24.04-arm` (arm64) | the container suite against the candidate (below) | any test fails |
 | promote | `ubuntu-24.04`, the only job with Azure access | `X.Y.Z` free in both registries; copy to `ACR:candidate-<7>`; ACR digest must equal the tested digest; platforms/SBOM/provenance re-checked in ACR; cosign signs the digest in ACR and GHCR and verifies both; then tags `X.Y.Z` | any check fails |
-| release | `ubuntu-24.04` | Helm chart stamped with the version, pushed to `oci://ghcr.io/bentrallc/charts`; `gh release create v<version>` with the CHANGELOG section, digests and verify command | |
-| summary | `ubuntu-24.04`, always | version, commit, SDK and protocol versions, transports, tools, digest, each stage, container results per area and platform, ACR digest | |
+| release | `ubuntu-24.04` | Helm chart stamped with the version, pushed to `oci://ghcr.io/bentrallc/charts`; `gh release create v<version>` (creates the tag) with the semantic-release notes, digests and verify command | |
+| deploy | `ubuntu-24.04` | `deploy.yml` with the version and digest (below) | not a release blocker: its result is in the summary |
+| summary | `ubuntu-24.04`, always | version, previous version, commit, SDK and protocol versions, transports, tools, digest, each stage, container results per area and platform, ACR digest | |
 
 Build args are recorded in the provenance, so they never carry a secret (`APT_REFRESH`, `BENTRA_RELEASE` only).
 
@@ -103,20 +120,61 @@ cosign verify acrbentraprod.azurecr.io/bentra-mcp@$D \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Deploy by digest, after `cosign verify`.
+## Deploy and roll back (`deploy.yml`)
+
+`release.yml` calls it after the GitHub Release. Run it by hand to deploy a released version again or roll back to an older one:
+
+```bash
+gh workflow run deploy.yml -R bentraLLC/bentra-mcp --ref main -f version=X.Y.Z
+gh workflow run deploy.yml -R bentraLLC/bentra-mcp --ref main -f version=X.Y.Z -f drill_rollback=true   # rollback drill
+```
+
+It runs on GitHub-hosted `ubuntu-24.04`, one deploy at a time. The steps are in `.github/scripts/aca_rollout.sh`, the same script as Bentra's:
+
+1. **Check.** A GitHub Release `vX.Y.Z` exists. The digest is what `X.Y.Z` points at in GHCR, or the one release.yml passed. `cosign verify` checks the GHCR digest against `release.yml@refs/heads/main`.
+2. **Baseline.** The script records the image `bentra-prod-mcp` runs now. That is the rollback target.
+3. **Update.** `az containerapp update --image acrbentraprod.azurecr.io/bentra-mcp@<digest>` (single revision mode; the readiness probe is `/healthz`). The new revision must be `Provisioned`, `Healthy`, `Running` and the latest ready revision within 10 min.
+4. **Health gate.** `GET https://mcp.bentralabs.com/healthz` must report `status: ok` and `version: X.Y.Z`, 6 times in a row 20 s apart within 10 min. Then the replicas must be ready with 0 restarts.
+5. **Rollback** on any failure: the app goes back to the baseline image, which must become healthy and answer `/healthz` with a version other than `X.Y.Z`.
+   - Container logs are **not** printed: this repository's Actions logs are public. Read them with `az containerapp logs show -n bentra-prod-mcp -g rg-bentra-prod --type console`.
+
+Results: `deployed`, `rolled_back`, `rollback_failed`, `drill_rolled_back`. The drill deploys, rolls back on purpose and passes only if the baseline comes back healthy.
+
+**By hand** (if the workflow can't run): `az containerapp update -n bentra-prod-mcp -g rg-bentra-prod --image acrbentraprod.azurecr.io/bentra-mcp@<previous digest>`, after `cosign verify`.
 
 ## Configuration
 
-Repository **variables**: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `ACR_NAME` (`acrbentraprod`), `DOCKERHUB_USERNAME`. **Secret**: `DOCKERHUB_TOKEN` (Docker Hub personal access token, read-only; only the release's `scan` job reads it; pull requests never see it).
+Repository **variables**:
+- from terraform-azurerm-bentra `bootstrap/` `terraform output github_release_variables`: `AZURE_CLIENT_ID`, `AZURE_DEPLOY_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `ACR_NAME` (`acrbentraprod`);
+- `AZURE_RESOURCE_GROUP` (`rg-bentra-prod`) and `MCP_BASE_URL` (`https://mcp.bentralabs.com`, the health gate);
+- `DOCKERHUB_USERNAME`. **Secret**: `DOCKERHUB_TOKEN` (Docker Hub personal access token, read-only; only the release's `scan` job reads it; pull requests never see it).
 
-Azure: the `id-bentra-github-release` managed identity (terraform-azurerm-bentra `bootstrap/github_release.tf`) has a federated credential for this repository's `main` (`repo:bentraLLC@278870916/bentra-mcp@1403354421:ref:refs/heads/main`, issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`) and AcrPush on `acrbentraprod`, which also covers the cosign signature push. A pull request, another branch or a tag gets a different subject and no token.
+Azure: the `id-bentra-github-release` managed identity (terraform-azurerm-bentra `bootstrap/github_release.tf`) has a federated credential for this repository's `main` (`repo:bentraLLC@278870916/bentra-mcp@1403354421:ref:refs/heads/main`, issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`) and AcrPush on `acrbentraprod`, which also covers the cosign signature push. A pull request, another branch or a tag gets a different subject and no token. `deploy.yml` signs in as `id-bentra-github-deploy` (`bootstrap/github_deploy.tf`), which has the same subject. Its only role is the custom "Bentra Container App Deployer" on the apps and the Container Apps environment. It has no registry role, and the release identity has no Container Apps role.
+
+**Rulesets** (public repository, so available on GitHub Free):
+- `main` (`.github/rulesets/main.json`): changes only through a squash-merged pull request; required checks `test`, `security`, `chart`, `dco` and `pr-title`; no force push or deletion; linear history. Repository admins can bypass only through a pull request (to merge with a failing check in an emergency), never by pushing.
+- `v*` tags (`.github/rulesets/tags.json`): creation, update and deletion are blocked for everyone but the GitHub Actions app, so only `release.yml` tags.
+
+Merge settings: squash only, with the pull request title as the commit message. Recreate them with the commands in "Rulesets setup" below.
+
+### Rulesets setup
+
+```bash
+gh api -X PATCH repos/bentraLLC/bentra-mcp -F allow_squash_merge=true -F allow_merge_commit=false \
+  -F allow_rebase_merge=false -f squash_merge_commit_title=PR_TITLE \
+  -f squash_merge_commit_message=PR_BODY -F delete_branch_on_merge=true
+gh api -X POST repos/bentraLLC/bentra-mcp/rulesets --input .github/rulesets/main.json
+gh api -X POST repos/bentraLLC/bentra-mcp/rulesets --input .github/rulesets/tags.json
+```
 
 ## Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
-| prepare: version mismatch | Bump `pyproject.toml`, `server.VERSION` (and `client.USER_AGENT`), merge, run again |
-| prepare: tag or release exists / main moved | Pick the next version / run again on main's new head |
+| prepare: no release, but one was expected | The titles since the last tag are all non-releasing types; the next `feat:`/`fix:` releases them all |
+| prepare: no release, "main moved" in the log | Another merge landed during the run; its queued run releases both |
+| prepare: tag or release exists | Someone created it outside the workflow; delete it if nothing was published from it |
+| pr-title: not a Conventional Commit | Edit the pull request title |
 | ci: tool contract `OVERRIDES` | A new tool needs arguments the schema can't express: add them to `tests/tool_args.py` |
 | ci: `uv audit` | `uv lock -P <package>==<fixed>` (two-week cooldown) |
 | ci: gitleaks | Rotate the secret first; then decide on history |
@@ -127,4 +185,8 @@ Azure: the `id-bentra-github-release` managed identity (terraform-azurerm-bentra
 | promote: `azure/login` | Variables unset, or the OIDC subject doesn't match (`gh api repos/bentraLLC/bentra-mcp/actions/oidc/customization/sub`) |
 | promote: ACR has another digest | Not expected; the release stops. Don't promote by hand |
 | promote: cosign failed | Sigstore outage; re-run failed jobs (safe until `X.Y.Z` is tagged) |
-| release: failed | Image is in both registries, signed and tagged: re-run the release job |
+| release: failed | Image is in both registries, signed and tagged: re-run failed jobs (release, then deploy) |
+| deploy: `azure/login` / AuthorizationFailed | `AZURE_DEPLOY_CLIENT_ID` unset, or the deployer role assignment missing (`terraform apply` in terraform-azurerm-bentra `deploy/`) |
+| deploy: health gate never sees the version | Cloudflare may challenge GitHub's runners (user agent `bentra-deploy`), or the new revision isn't taking traffic: `az containerapp revision list -n bentra-prod-mcp -g rg-bentra-prod -o table` |
+| deploy: `rolled_back` | Production is on the previous image. Read the failed revision's logs with `az` (not printed here: public logs); fix in a pull request |
+| deploy: `rollback_failed` | Roll back by hand ("Deploy and roll back") |

@@ -124,8 +124,9 @@ connect the identity provider yourself in the WorkOS assistant.
 
 ## Releases and support policy
 
-- Versions follow [Semantic Versioning](https://semver.org); [CHANGELOG.md](CHANGELOG.md) lists
-  every release and the GitHub Release carries the same notes.
+- Versions follow [Semantic Versioning](https://semver.org), computed from the Conventional Commit
+  titles of merged pull requests; each [GitHub Release](https://github.com/bentraLLC/bentra-mcp/releases)
+  lists what changed.
 - Fixes, including security fixes, go into the latest release. The hosted server always runs a
   current release.
 - Release images are scanned, tested on amd64 and arm64, and signed with Sigstore cosign

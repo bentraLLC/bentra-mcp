@@ -32,10 +32,10 @@ npx @modelcontextprotocol/inspector uv run bentra-mcp   # try it interactively
 - One change per pull request, with tests. A new tool needs a contract test entry
   (`tests/test_tool_contract.py` discovers every registered tool), the right read-only or
   destructive annotation, and a line in the README's toolset list.
-- Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user would
-  notice. Maintainers set the version at release time.
-- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org):
-  `feat(tools): ...`, `fix(auth): ...`, `docs: ...`.
+- The pull request title follows [Conventional Commits](https://www.conventionalcommits.org)
+  (`feat(tools): ...`, `fix(auth): ...`, `docs: ...`; a check enforces it). Pull requests are
+  squash-merged, so the title becomes the commit, and it decides the next version: `feat` minor,
+  `fix`/`perf` patch, `!` major. Release notes are generated from these titles.
 
 ## Developer Certificate of Origin
 
