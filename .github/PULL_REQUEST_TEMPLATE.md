@@ -10,5 +10,5 @@
 
 - [ ] Every commit is signed off (`git commit -s`, see CONTRIBUTING.md)
 - [ ] Tests cover the change (new tools: contract suite and annotations)
-- [ ] `CHANGELOG.md` has a line under `[Unreleased]` (if users would notice)
+- [ ] The title is a Conventional Commit (`feat:`, `fix:`, ...): it becomes the release note
 - [ ] README and docs updated where needed

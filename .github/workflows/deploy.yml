@@ -1,0 +1,121 @@
+name: Deploy
+
+# Rolls a released image onto bentra-prod-mcp, health-checks the public /healthz (it must report
+# the new version) and rolls back to the image it ran before this run when it fails
+# (.github/scripts/aca_rollout.sh, the same script as Bentra's). Called by release.yml after the
+# GitHub Release; also run by hand to redeploy or roll back to a released version:
+#   gh workflow run deploy.yml -R bentraLLC/bentra-mcp --ref main -f version=X.Y.Z
+# docs/RELEASING.md "Deploy and roll back".
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      digest:
+        description: The released index digest (sha256:...), the same in GHCR and ACR
+        type: string
+        required: true
+    outputs:
+      result:
+        value: ${{ jobs.deploy.outputs.result }}
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "A released version without the v (its GitHub Release exists): 1.4.0"
+        type: string
+        required: true
+      drill_rollback:
+        description: "Rollback drill: deploy, then roll back on purpose and check the previous version is healthy"
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GHCR_IMAGE: ghcr.io/bentrallc/mcp
+  ACR_IMAGE: ${{ vars.ACR_NAME }}.azurecr.io/bentra-mcp
+  SIGNER: https://github.com/${{ github.repository }}/.github/workflows/release.yml@refs/heads/main
+  OIDC_ISSUER: https://token.actions.githubusercontent.com
+
+jobs:
+  # GitHub-hosted: ephemeral (Azure credentials never touch the shared runners) and has the Azure CLI.
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read   # GHCR: digest lookup and the signature check
+      id-token: write  # Azure OIDC
+    outputs:
+      result: ${{ steps.rollout.outputs.result }}
+    steps:
+      - name: Release to deploy
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Deploy runs from main only (this run is on $GITHUB_REF)"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$VERSION' is not X.Y.Z"; exit 1; }
+          status=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION")
+          [ "$status" = 200 ] || { echo "::error::No GitHub Release v$VERSION: only released versions are deployed"; exit 1; }
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # By hand, the digest is what X.Y.Z points at in GHCR; promote made ACR the same digest.
+      - name: Digest
+        id: digest
+        run: |
+          if [ -z "$DIGEST" ]; then
+            DIGEST=$(docker buildx imagetools inspect "$GHCR_IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          fi
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No digest for $VERSION ($DIGEST)"; exit 1; }
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+        env:
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ inputs.digest }}
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
+      # Only what release.yml signed on main is deployed.
+      - name: Signed by release.yml on main
+        run: |
+          cosign verify "$GHCR_IMAGE@$DIGEST" --certificate-identity "$SIGNER" \
+            --certificate-oidc-issuer "$OIDC_ISSUER" >/dev/null
+          echo "signature verified: $GHCR_IMAGE@$DIGEST"
+        env:
+          DIGEST: ${{ steps.digest.outputs.digest }}
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Roll out (automatic rollback)
+        id: rollout
+        run: .github/scripts/aca_rollout.sh
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          IMAGE: ${{ env.ACR_IMAGE }}@${{ steps.digest.outputs.digest }}
+          APPS: bentra-prod-mcp
+          HEALTH_URL: ${{ vars.MCP_BASE_URL }}
+          HEALTH_FIELD: version
+          EXPECTED: ${{ inputs.version }}
+          SHOW_LOGS: "false"  # public repository: container logs never go into the job log
+          DRILL_ROLLBACK: ${{ inputs.drill_rollback || false }}
+          AZURE_CORE_COLLECT_TELEMETRY: "false"
+      - name: Sign out
+        if: always()
+        run: az logout >/dev/null 2>&1 || true

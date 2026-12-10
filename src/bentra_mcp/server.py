@@ -3,6 +3,7 @@ stdio (personal API token) or streamable HTTP (hosted, WorkOS AuthKit sign-in)."
 
 import json
 import sys
+from importlib.metadata import version
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -35,7 +36,9 @@ from .tools import (
     workflows,
 )
 
-VERSION = "0.7.0"
+# The installed package version: release.yml stamps it into pyproject.toml when it builds the
+# image (.github/scripts/stamp_version.sh); a source checkout reports 0.0.0.
+VERSION = version("bentra-mcp")
 TOOLSET_BUILDERS = {
     "org": org.build,
     "workflows": workflows.build,
