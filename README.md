@@ -36,7 +36,7 @@ claude mcp add --transport http bentra https://mcp.bentralabs.com/mcp
 
 In Cursor or Claude Desktop, add a remote MCP server with the URL `https://mcp.bentralabs.com/mcp`.
 The first tool call opens a browser to sign in. Each sign-in shows up under **Settings > API
-Access > AI agent sessions** in Bentra, where you can revoke it. If you belong to several
+Access > Connected AI agents** in Bentra, where you can disconnect it. If you belong to several
 organizations, tell the agent which one to use (or let it call `list_organizations`). The
 scopes a sign-in grants are listed in [docs/scopes.md](docs/scopes.md).
 
