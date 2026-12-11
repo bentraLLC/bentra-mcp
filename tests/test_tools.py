@@ -43,6 +43,20 @@ CASES = [
         },
     ),
     (
+        "create_workflow",
+        {"workspace": "default", "name": "Network", "workflow_type": "iac"},
+        "POST",
+        "workflows/",
+        {},
+        {
+            "workspace": "default",
+            "name": "Network",
+            "workflow_type": "iac",
+            "description": "",
+            "tags": [],
+        },
+    ),
+    (
         "update_workflow_settings",
         {
             "workflow_id": WF,
