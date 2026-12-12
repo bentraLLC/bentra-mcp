@@ -1,8 +1,9 @@
 # Scopes
 
 Hosted sign-ins get a short-lived token with these scopes (everything except skipping approval;
-the delete scopes only if you tick **Also allow deleting** on the consent page). Each tool needs the
-scope of the endpoint it calls:
+each delete scope only if you tick it under **Allow deleting** on the consent page). Each tool
+needs the scope of the endpoint it calls. Deleting the organization is not available: there is no
+tool for it, and Bentra refuses it for an AI agent's token.
 
 | Scope | Lets the agent |
 |---|---|
@@ -27,4 +28,3 @@ scope of the endpoint it calls:
 | `publish:modules` | Validate modules, choose the active version, deprecate or revoke versions (releases come from `version` in module.yaml) |
 | `delete:workflows` / `delete:variables` / `delete:workspaces` | Delete workflows, variable collections and variables, workspaces (opt-in) |
 | `remove:members` | Remove members from the organization or a workspace (opt-in) |
-| `delete:org` | Delete the organization, owners only (opt-in) |

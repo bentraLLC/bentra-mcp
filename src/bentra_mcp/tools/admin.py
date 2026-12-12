@@ -71,15 +71,6 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Change the organization's description. The name and ID can't be changed here."""
         return await client.patch(org, "organization/", {"description": description})
 
-    async def delete_organization(
-        confirm: Annotated[str, Field(description="The organization's exact name.")],
-        org: Org = None,
-    ) -> Any:
-        """Permanently delete the organization and everything in it (workspaces, workflows,
-        runs, requests, secrets). Owners only; can't be undone. On a one-organization plan
-        this frees the slot to create a new one."""
-        return await client.delete(org, "organization/", body={"confirm": confirm})
-
     # Plan and account ----------------------------------------------------------------------
 
     async def get_plan(org: Org = None) -> dict[str, Any]:
@@ -544,7 +535,6 @@ def build(client: BentraClient) -> list[ToolSpec]:
     return [
         read(get_organization),
         write(update_organization, idempotent=True),
-        destructive(delete_organization),
         read(get_plan),
         read(list_account_organizations),
         write(create_account_organization),
