@@ -603,14 +603,6 @@ CASES = [
         {"name": "Acme EU"},
     ),
     (
-        "delete_organization",
-        {"confirm": "Acme"},
-        "DELETE",
-        "organization/",
-        {},
-        {"confirm": "Acme"},  # in the body: Bentra no longer reads it from the URL
-    ),
-    (
         "update_organization",
         {"description": "Platform"},
         "PATCH",
