@@ -33,7 +33,9 @@ refreshes it (`uvx --refresh`).
 - A personal API token carries your permissions: treat it like a password, and prefer the
   hosted server, which never needs one.
 - `BENTRA_READ_ONLY=true` exposes only read tools; `BENTRA_TOOLSETS` limits the toolsets.
-- Hosted sign-ins get the delete scopes only when you tick **Also allow deleting** on the
-  consent page, and each one can be disconnected under **Settings > API Access > Connected AI agents**.
+- Hosted sign-ins get each delete scope only when you tick it under **Allow deleting** on the
+  consent page (workflows, variables, workspaces, removing members, one checkbox each). The
+  organization itself can never be deleted through this server. Each sign-in can be
+  disconnected under **Settings > API Access > Connected AI agents**.
 - Secret values are write-only in Bentra: the agent can set them but never read them back.
 - Your MCP client asks before running any tool marked destructive. Keep that confirmation on.
