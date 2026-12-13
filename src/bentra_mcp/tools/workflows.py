@@ -43,7 +43,14 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def create_workflow(
         workspace: Annotated[str, Field(description="Slug of a workspace you belong to.")],
         name: Annotated[str, Field(min_length=1, max_length=255)],
-        workflow_type: Literal["request", "job"],
+        workflow_type: Annotated[
+            Literal["request", "job", "iac"],
+            Field(
+                description="request (a form, optionally approved), job (manual, API or "
+                "schedule) or iac (Infrastructure: Terraform or OpenTofu, optional form; Team "
+                "plan and above)."
+            ),
+        ],
         description: str = "",
         tags: list[Tag] | None = None,
         repository: Annotated[
@@ -75,14 +82,17 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Create a workflow. You become its admin.
 
         Without `repository` the files are stored in Bentra: it starts with starter files
-        (`workflow.yml`, plus `form.yml` for request workflows) and a
-        published v1; edit them, then publish_version.
+        (`workflow.yml`, plus `form.yml` for request workflows; `workflow.yml` and `main.tf`
+        for iac) and a published v1; edit them, then publish_version. An iac workflow's
+        `workflow.yml` has an `infrastructure:` block (engine `terraform` up to 1.5.7 or
+        `opentofu` 1.6.0+, exact `version`) and `infrastructure: validate|plan|apply` steps;
+        its `form.yml` is optional (see `bentra://schemas/workflow`).
 
         With `repository` (and `connector_id`) Bentra finds `workflow.yml`, `form.yml` (request
-        workflows) and `README.md` by name in `working_directory` of that repo, at `branch` or
-        pinned `tag`. There are no file paths to set. Many workflows may share one repository,
-        one folder each. Find connectors, repos and tags with list_connectors,
-        list_repositories and list_repository_refs."""
+        workflows; optional for iac) and `README.md` by name in `working_directory` of that
+        repo, at `branch` or pinned `tag`. There are no file paths to set. Many workflows may
+        share one repository, one folder each. Find connectors, repos and tags with
+        list_connectors, list_repositories and list_repository_refs."""
         body: dict[str, Any] = {
             "workspace": workspace,
             "name": name,

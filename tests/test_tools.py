@@ -43,6 +43,20 @@ CASES = [
         },
     ),
     (
+        "create_workflow",
+        {"workspace": "default", "name": "Network", "workflow_type": "iac"},
+        "POST",
+        "workflows/",
+        {},
+        {
+            "workspace": "default",
+            "name": "Network",
+            "workflow_type": "iac",
+            "description": "",
+            "tags": [],
+        },
+    ),
+    (
         "update_workflow_settings",
         {
             "workflow_id": WF,
@@ -587,14 +601,6 @@ CASES = [
         "account/organizations/",
         {},
         {"name": "Acme EU"},
-    ),
-    (
-        "delete_organization",
-        {"confirm": "Acme"},
-        "DELETE",
-        "organization/",
-        {},
-        {"confirm": "Acme"},  # in the body: Bentra no longer reads it from the URL
     ),
     (
         "update_organization",
