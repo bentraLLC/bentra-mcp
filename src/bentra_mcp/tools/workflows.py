@@ -215,7 +215,22 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 "zap",
             ]
             | None,
-            Field(description="Icon shown next to the form in the Forms list."),
+            Field(
+                description="Built-in icon shown next to the form in the Forms list and the "
+                "portal. Picking one replaces any custom_icon."
+            ),
+        ] = None,
+        custom_icon: Annotated[
+            str | None,
+            Field(
+                description="An uploaded icon's `id` (list_form_icons with this workflow_id): "
+                "the org library or this workflow's own. Shown instead of `icon`, which stays "
+                "as the fallback."
+            ),
+        ] = None,
+        clear_custom_icon: Annotated[
+            bool | None,
+            Field(description="true: stop using the custom icon; the built-in icon shows."),
         ] = None,
         categories: Annotated[
             list[str] | None,
@@ -286,6 +301,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
         }
         if schedule is not None:
             changes["schedule"] = schedule.model_dump()
+        if custom_icon is not None:
+            changes["custom_icon"] = uid(custom_icon, "custom_icon")
+        elif clear_custom_icon:
+            changes["custom_icon"] = None
         return await client.patch(
             org, f"workflows/{uid(workflow_id, 'workflow_id')}/settings/", changes
         )

@@ -35,6 +35,7 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "add_collection_maintainer": {"user": "maintainer@bentra.test"},
     "update_portal_branding": {"portal_name": "Portal"},
     "upload_portal_image": {"image_base64": PNG_BASE64},
+    "upload_form_icon": {"image_base64": PNG_BASE64},
     "update_form_category": {"name": "Renamed"},
     "reorder_form_categories": {"category_ids": [UUID]},
     "verify_sso_domain": {"domain_id": WORKOS_DOMAIN_ID},

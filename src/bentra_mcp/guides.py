@@ -231,11 +231,16 @@ forms, submit requests and follow them. Members can use it too.
 2. Categories (organization admins): list_form_categories shows the org's list (new
    organizations start with a default set); create_form_category(name, icon),
    update_form_category, reorder_form_categories, delete_form_category maintain it.
-3. Forms: for each request workflow to offer, update_workflow_settings(portal_enabled=true,
-   categories=[<category ids>]). A form can be in any number of categories, or none (then it
-   only shows under All forms). The workflow must be active.
-4. Approvals: approvers act from the portal too: add_approver on each workflow.
-5. People: invite_member(email, role="requester") for people who should only use the portal.
+3. Form icons (optional): upload_form_icon(name, image_base64, image_format) adds an image
+   to the organization's library (organization admins; PNG, JPEG or WebP up to 128 KB and
+   1024x1024, no SVG), and any form can use it; with workflow_id it is that workflow's own.
+   list_form_icons shows them; delete_form_icon puts forms that used one back on their
+   built-in icon.
+4. Forms: for each request workflow to offer, update_workflow_settings(portal_enabled=true,
+   categories=[<category ids>], icon or custom_icon=<icon id>). A form can be in any number
+   of categories, or none (then it only shows under All forms). The workflow must be active.
+5. Approvals: approvers act from the portal too: add_approver on each workflow.
+6. People: invite_member(email, role="requester") for people who should only use the portal.
    With SSO set up, people at the organization's verified domains can join as requesters
    automatically: update_sso(jit_role="requester") (see the administration guide).
 """
