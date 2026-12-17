@@ -163,7 +163,7 @@ continues (needs runner 0.19.1+). GitHub Actions syntax, `${{ }}` optional:
 
 ## 5. Where people find it (request workflows)
 - Request portal: update_workflow_settings(portal_enabled=true).
-  Requesters (portal-only members) only see portal-listed forms.
+  Requestors (portal-only members) only see portal-listed forms.
 - Workspaces: form_visibility `this_workspace`, `all_workspaces`, or `selected_workspaces` plus
   share_form_with_workspace for each one.
 - api_enabled turns API submissions on or off.
@@ -220,7 +220,7 @@ Before approving or rejecting on someone's behalf, show them the request and con
 SET_UP_PORTAL = """\
 # Setting up the request portal
 
-The request portal (`/orgs/<org>/portal/`) is where requesters (portal-only members) find
+The request portal (`/orgs/<org>/portal/`) is where requestors (portal-only members) find
 forms, submit requests and follow them. Members can use it too.
 
 1. Branding (organization admins): update_portal_branding(portal_name, welcome_message,
@@ -241,7 +241,7 @@ forms, submit requests and follow them. Members can use it too.
    of categories, or none (then it only shows under All forms). The workflow must be active.
 5. Approvals: approvers act from the portal too: add_approver on each workflow.
 6. People: invite_member(email, role="requester") for people who should only use the portal.
-   With SSO set up, people at the organization's verified domains can join as requesters
+   With SSO set up, people at the organization's verified domains can join as requestors
    automatically: update_sso(jit_role="requester") (see the administration guide).
 """
 
@@ -252,14 +252,14 @@ Needs the matching admin rights; a refused call means the user lacks them.
 
 - Organization: get_organization, update_organization(description).
 - Members: list_members (roles: owner, admin, member, requester). invite_member(email, role),
-  list_invitations, revoke_invitation. change_member_role; making someone a requester removes
+  list_invitations, revoke_invitation. change_member_role; making someone a requestor removes
   them from all workspaces and revokes their tokens. remove_member takes them out completely
   (workspaces, groups, roles, tokens). The last owner can't be demoted or removed.
 - Workspaces: create_workspace (you become owner), update_workspace (renaming changes the
   slug), delete_workspace (empty, non-default only). Members: list_workspace_members
   (paged, query), list_workspace_groups, add_workspace_member(users and/or groups, role; org
   admins for any workspace, workspace owners for theirs), change_workspace_member_role,
-  remove_workspace_member. Requesters can't join workspaces.
+  remove_workspace_member. Requestors can't join workspaces.
 - Groups: create_group (you become owner), add_group_member (users and/or groups) /
   remove_group_member, add_group_owner / remove_group_owner (owners manage members; groups
   can't be owners), grant_group_workspace_access

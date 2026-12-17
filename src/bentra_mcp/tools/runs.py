@@ -20,7 +20,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Start a job workflow now. Follow the queued run with get_run(`run_id`)."""
+        """Start a job workflow now. Follow the queued run with get_run(`run_id`). At the
+        plan's concurrent run limit it waits in the queue; don't trigger it again."""
         return await client.post(
             org,
             f"workflows/{uid(workflow_id, 'workflow_id')}/runs/trigger/",
@@ -53,7 +54,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         steps (status, exit code, check counts, `outputs`, the `if:` `decision`) and the git
         ref/commit it ran. `approval` is the approval step the run last stopped at: its
         `status` (pending, approved, rejected, expired, cancelled), `step_name`, `message`,
-        `expires_at`, and who decided."""
+        `expires_at`, and who decided. `queue` says why a queued run is waiting: `reason`
+        `concurrency_limit` (starts when another run finishes) or `waiting_for_runner`."""
         return await client.get(org, f"runs/{uid(run_id, 'run_id')}/")
 
     async def get_run_logs(

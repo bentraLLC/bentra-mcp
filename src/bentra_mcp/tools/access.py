@@ -93,7 +93,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         org: Org = None,
     ) -> dict[str, Any]:
         """Make a user or a group a designated approver. Users must be in the workflow's
-        workspace (or be portal requesters); groups must have access to it. A group stays
+        workspace (or be portal requestors); groups must have access to it. A group stays
         live: whoever is in it can approve. To require approval at all, also set
         require_approvers (and required_approvals) with update_workflow_settings."""
         return await client.post(org, path(workflow_id, "approvers/"), _one_of(user, group))
