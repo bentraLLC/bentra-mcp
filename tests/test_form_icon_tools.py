@@ -46,7 +46,9 @@ async def test_upload_for_one_workflow(server, bentra):
         {"name": "Own", "image_base64": png64(), "image_format": "webp", "workflow_id": WF},
     )
     assert (bentra.last.method, bentra.last.url.path) == (
-        "POST", f"{API}workflows/{WF}/form-icons/")
+        "POST",
+        f"{API}workflows/{WF}/form-icons/",
+    )
     assert b"image/webp" in bentra.last.content
 
 

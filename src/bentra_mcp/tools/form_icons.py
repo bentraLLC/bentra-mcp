@@ -66,8 +66,12 @@ def build(client: BentraClient) -> list[ToolSpec]:
         data = _decode(image_base64)
         path = _path(workflow_id)
         return await client.upload(
-            org, path, "file", (f"icon.{image_format}", data, IMAGE_TYPES[image_format]),
-            method="POST", data={"name": name},
+            org,
+            path,
+            "file",
+            (f"icon.{image_format}", data, IMAGE_TYPES[image_format]),
+            method="POST",
+            data={"name": name},
         )
 
     async def delete_form_icon(
