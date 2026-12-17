@@ -1,6 +1,6 @@
-"""Organization administration: the organization's details, request-portal branding and
-form categories, single sign-on, members and invitations, workspaces and their members, and
-groups.
+"""Organization administration: the organization's details, request-portal branding, form
+categories and custom form icons (tools/form_icons.py), single sign-on, members and
+invitations, workspaces and their members, and groups.
 Everything needs the matching admin permission in Bentra; people are named by username or
 email."""
 
@@ -13,7 +13,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from ..client import BentraClient
-from . import Org, ToolSpec, destructive, read, uid, write
+from . import Org, ToolSpec, destructive, form_icons, read, uid, write
 
 # Bentra's limits per portal image (organizations/branding.py MAX_ASSET_BYTES).
 MAX_IMAGE_BYTES = {"icon": 256 * 1024, "logo": 512 * 1024}
@@ -544,6 +544,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         write(update_portal_branding, idempotent=True),
         write(upload_portal_image, idempotent=True),
         destructive(remove_portal_image, idempotent=True),
+        *form_icons.build(client),
         read(list_form_categories),
         write(create_form_category),
         write(update_form_category, idempotent=True),

@@ -117,6 +117,7 @@ class BentraClient:
         params: dict[str, Any] | None = None,
         json: dict[str, Any] | None = None,
         files: dict[str, tuple[str, bytes, str]] | None = None,
+        data: dict[str, str] | None = None,
     ) -> Any:
         if self._limiter is not None:
             self._limiter.check(self.credentials.caller())
@@ -131,6 +132,7 @@ class BentraClient:
                 params=clean_params,
                 json=json,
                 files=files,
+                data=data,
                 headers={"Authorization": f"Bearer {token}"},
             )
         except httpx2.TimeoutException as exc:
@@ -155,10 +157,17 @@ class BentraClient:
         return await self.request("PUT", org, url, json=body)
 
     async def upload(
-        self, org: str | None, url: str, field: str, file: tuple[str, bytes, str]
+        self,
+        org: str | None,
+        url: str,
+        field: str,
+        file: tuple[str, bytes, str],
+        *,
+        method: str = "PUT",
+        data: dict[str, str] | None = None,
     ) -> Any:
-        """PUT one file as multipart/form-data."""
-        return await self.request("PUT", org, url, files={field: file})
+        """Send one file (plus any plain `data` fields) as multipart/form-data."""
+        return await self.request(method, org, url, files={field: file}, data=data)
 
     async def patch(self, org: str | None, url: str, body: dict[str, Any]) -> Any:
         return await self.request("PATCH", org, url, json=body)
