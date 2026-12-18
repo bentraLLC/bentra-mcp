@@ -44,7 +44,27 @@ ACCOUNT_TOOLS = {
     "list_organizations_of_account",
     "create_organization_in_account",
 }
+GROUP = "22222222-2222-2222-2222-222222222222"
+GROUP_TOOLS = {
+    "list_account_groups",
+    "get_account_group",
+    "create_account_group",
+    "update_account_group",
+    "delete_account_group",
+    "list_account_group_members",
+    "add_account_group_members",
+    "remove_account_group_member",
+    "assign_group_to_organization",
+    "unassign_group_from_organization",
+    "assign_group_to_workspace",
+    "unassign_group_from_workspace",
+}
+ACCOUNT_TOOLS |= GROUP_TOOLS
 DESTRUCTIVE = {
+    "delete_account_group",
+    "remove_account_group_member",
+    "unassign_group_from_organization",
+    "unassign_group_from_workspace",
     "revoke_account_admin",
     "revoke_account_invitation",
     "suspend_account_user",
@@ -144,6 +164,88 @@ CASES = [
         "organizations/",
         {},
         {"name": "Acme EU", "owner": "ana@acme.test"},
+    ),
+    (
+        "list_account_groups",
+        {"q": "plat"},
+        "GET",
+        "groups/",
+        {"q": "plat", "page": "1", "page_size": "25"},
+        None,
+    ),
+    ("get_account_group", {"group_id": GROUP}, "GET", f"groups/{GROUP}/", {}, None),
+    (
+        "create_account_group",
+        {"name": "Platform"},
+        "POST",
+        "groups/",
+        {},
+        {"name": "Platform", "description": ""},
+    ),
+    (
+        "update_account_group",
+        {"group_id": GROUP, "name": "Core"},
+        "PATCH",
+        f"groups/{GROUP}/",
+        {},
+        {"name": "Core"},
+    ),
+    ("delete_account_group", {"group_id": GROUP}, "DELETE", f"groups/{GROUP}/", {}, None),
+    (
+        "list_account_group_members",
+        {"group_id": GROUP},
+        "GET",
+        f"groups/{GROUP}/members/",
+        {"page": "1", "page_size": "25"},
+        None,
+    ),
+    (
+        "add_account_group_members",
+        {"group_id": GROUP, "users": ["ana@acme.test"]},
+        "POST",
+        f"groups/{GROUP}/members/",
+        {},
+        {"users": ["ana@acme.test"]},
+    ),
+    (
+        "remove_account_group_member",
+        {"group_id": GROUP, "user": "ana@acme.test"},
+        "POST",
+        f"groups/{GROUP}/members/remove/",
+        {},
+        {"user": "ana@acme.test"},
+    ),
+    (
+        "assign_group_to_organization",
+        {"group_id": GROUP, "organization": ORG, "role": "requester"},
+        "PUT",
+        f"groups/{GROUP}/organizations/{ORG}/",
+        {},
+        {"role": "requester"},
+    ),
+    (
+        "unassign_group_from_organization",
+        {"group_id": GROUP, "organization": ORG},
+        "DELETE",
+        f"groups/{GROUP}/organizations/{ORG}/",
+        {},
+        None,
+    ),
+    (
+        "assign_group_to_workspace",
+        {"group_id": GROUP, "organization": ORG, "workspace": "default"},
+        "PUT",
+        f"groups/{GROUP}/organizations/{ORG}/workspaces/default/",
+        {},
+        {"role": "member"},
+    ),
+    (
+        "unassign_group_from_workspace",
+        {"group_id": GROUP, "organization": ORG, "workspace": "default"},
+        "DELETE",
+        f"groups/{GROUP}/organizations/{ORG}/workspaces/default/",
+        {},
+        None,
     ),
 ]
 
@@ -370,4 +472,19 @@ async def test_a_workspace_slug_cannot_add_path_segments(account_server, bentra)
             "assign_user_to_workspace",
             {"user_id": ADMIN, "organization": ORG, "workspace": "a/../../b"},
         )
+    assert bentra.calls == []
+
+
+async def test_a_group_cannot_be_given_an_admin_role(account_server, bentra):
+    with pytest.raises(ToolError):
+        await account_server.call_tool(
+            "assign_group_to_organization",
+            {"group_id": GROUP, "organization": ORG, "role": "admin"},
+        )
+    assert bentra.calls == []
+
+
+async def test_updating_a_group_needs_something_to_change(account_server, bentra):
+    with pytest.raises(ToolError, match="name or a description"):
+        await account_server.call_tool("update_account_group", {"group_id": GROUP})
     assert bentra.calls == []

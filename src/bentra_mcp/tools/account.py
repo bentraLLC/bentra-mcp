@@ -8,6 +8,7 @@ Locally: BENTRA_ACCOUNT and BENTRA_ACCOUNT_TOKEN (account console, API tokens). 
 
 from typing import Annotated, Any, Literal
 
+from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from ..client import BentraClient
@@ -23,6 +24,7 @@ Account = Annotated[
 ActorType = Literal["user", "api_token", "mcp", "runner", "system"]
 UserStatus = Literal["active", "suspended", "removed"]
 UserId = Annotated[str, Field(description="The user's `id` from list_account_users.")]
+GroupId = Annotated[str, Field(description="The group's `id` from list_account_groups.")]
 OrganizationId = Annotated[
     str,
     Field(
@@ -253,7 +255,178 @@ def build(client: BentraClient) -> list[ToolSpec]:
             "POST", account, "organizations/", json={"name": name, "owner": owner}
         )
 
+    async def list_account_groups(
+        q: Annotated[str | None, Field(description="Part of a group name.")] = None,
+        page: Annotated[int, Field(ge=1)] = 1,
+        page_size: Annotated[int, Field(ge=1, le=100)] = 25,
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """The account's groups: `id`, `name`, how many `members` and how many
+        `organizations` each is assigned to, and `directory_managed` (synced from the
+        identity provider: read-only). A group gives access only where it is assigned."""
+        return await client.account_request(
+            "GET", account, "groups/", params={"q": q, "page": page, "page_size": page_size}
+        )
+
+    async def get_account_group(group_id: GroupId, account: Account = None) -> dict[str, Any]:
+        """One account group with its `assignments`: each organization it is assigned to,
+        the role its members get there, and the workspaces it has in that organization."""
+        return await client.account_request("GET", account, f"groups/{uid(group_id, 'group_id')}/")
+
+    async def create_account_group(
+        name: Annotated[str, Field(description="Unique in the account.")],
+        description: str = "",
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Create an account group. It gives no access until it has members
+        (add_account_group_members) and is assigned (assign_group_to_organization)."""
+        return await client.account_request(
+            "POST", account, "groups/", json={"name": name, "description": description}
+        )
+
+    async def update_account_group(
+        group_id: GroupId,
+        name: str | None = None,
+        description: str | None = None,
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Rename or describe an account group. Its copies inside organizations follow."""
+        body = {
+            k: v for k, v in {"name": name, "description": description}.items() if v is not None
+        }
+        if not body:
+            raise ToolError("Pass a name or a description to change.")
+        return await client.account_request(
+            "PATCH", account, f"groups/{uid(group_id, 'group_id')}/", json=body
+        )
+
+    async def delete_account_group(group_id: GroupId, account: Account = None) -> dict[str, Any]:
+        """Delete an account group. Members who were in an organization only through it
+        leave that organization. Can't be undone. Confirm with the user before calling."""
+        return await client.account_request(
+            "DELETE", account, f"groups/{uid(group_id, 'group_id')}/"
+        )
+
+    async def list_account_group_members(
+        group_id: GroupId,
+        q: Annotated[str | None, Field(description="Part of a name or email.")] = None,
+        page: Annotated[int, Field(ge=1)] = 1,
+        page_size: Annotated[int, Field(ge=1, le=100)] = 25,
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """The people in an account group."""
+        return await client.account_request(
+            "GET",
+            account,
+            f"groups/{uid(group_id, 'group_id')}/members/",
+            params={"q": q, "page": page, "page_size": page_size},
+        )
+
+    async def add_account_group_members(
+        group_id: GroupId,
+        users: Annotated[
+            list[str],
+            Field(
+                description="Emails of account users. All are added, or none.",
+                min_length=1,
+                max_length=100,
+            ),
+        ],
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Add account users to a group. They join every organization the group is assigned
+        to, if it has seats; anyone without a seat is left out and recorded in the account's
+        audit log."""
+        return await client.account_request(
+            "POST", account, f"groups/{uid(group_id, 'group_id')}/members/", json={"users": users}
+        )
+
+    async def remove_account_group_member(
+        group_id: GroupId,
+        user: Annotated[str, Field(description="The member's email.")],
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Remove someone from a group. They leave every organization they were in only
+        through it. Confirm with the user before calling."""
+        return await client.account_request(
+            "POST",
+            account,
+            f"groups/{uid(group_id, 'group_id')}/members/remove/",
+            json={"user": user},
+        )
+
+    async def assign_group_to_organization(
+        group_id: GroupId,
+        organization: OrganizationId,
+        role: Annotated[
+            Literal["member", "requester"],
+            Field(description="What its members become there. requester = portal only."),
+        ] = "member",
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Give a group's members a role in one of the account's organizations, or change
+        the role. Every member needs a seat: with too few, nothing is assigned and the
+        answer says how many are needed. Owners and admins are assigned to a person
+        (assign_user_to_organization), never through a group."""
+        return await client.account_request(
+            "PUT",
+            account,
+            f"groups/{uid(group_id, 'group_id')}/organizations/{organization}/",
+            json={"role": role},
+        )
+
+    async def unassign_group_from_organization(
+        group_id: GroupId, organization: OrganizationId, account: Account = None
+    ) -> dict[str, Any]:
+        """Take a group out of an organization: members who were there only through it
+        leave, and the group loses its workspaces there. Confirm with the user first."""
+        return await client.account_request(
+            "DELETE", account, f"groups/{uid(group_id, 'group_id')}/organizations/{organization}/"
+        )
+
+    async def assign_group_to_workspace(
+        group_id: GroupId,
+        organization: OrganizationId,
+        workspace: Annotated[str, Field(description="Workspace slug, e.g. default.")],
+        role: Literal["owner", "member"] = "member",
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Give a group a role in a workspace of an organization it is assigned to."""
+        return await client.account_request(
+            "PUT",
+            account,
+            f"groups/{uid(group_id, 'group_id')}/organizations/{organization}"
+            f"/workspaces/{workspace}/",
+            json={"role": role},
+        )
+
+    async def unassign_group_from_workspace(
+        group_id: GroupId,
+        organization: OrganizationId,
+        workspace: Annotated[str, Field(description="Workspace slug.")],
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Take a group out of a workspace. It stays assigned to the organization."""
+        return await client.account_request(
+            "DELETE",
+            account,
+            f"groups/{uid(group_id, 'group_id')}/organizations/{organization}"
+            f"/workspaces/{workspace}/",
+        )
+
     return [
+        read(list_account_groups),
+        read(get_account_group),
+        write(create_account_group),
+        write(update_account_group, idempotent=True),
+        destructive(delete_account_group, idempotent=True),
+        read(list_account_group_members),
+        write(add_account_group_members, idempotent=True),
+        destructive(remove_account_group_member, idempotent=True),
+        write(assign_group_to_organization, idempotent=True),
+        destructive(unassign_group_from_organization, idempotent=True),
+        write(assign_group_to_workspace, idempotent=True),
+        destructive(unassign_group_from_workspace, idempotent=True),
         read(list_accounts),
         read(get_account),
         read(list_account_admins),
