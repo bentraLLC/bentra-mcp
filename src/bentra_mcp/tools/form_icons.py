@@ -1,7 +1,7 @@
 """Custom form icons: images a request form shows instead of its built-in icon. The org library
 (owners and admins) is offered to every workflow; a workflow's own icons (anyone who can change
 its form settings) only to that workflow. Pick one with update_workflow_settings(custom_icon).
-Needs the request portal feature (Team and up)."""
+Needs the request portal feature (Business and Enterprise)."""
 
 import base64
 import binascii

@@ -74,9 +74,12 @@ def build(client: BentraClient) -> list[ToolSpec]:
     # Plan and account ----------------------------------------------------------------------
 
     async def get_plan(org: Org = None) -> dict[str, Any]:
-        """The organization's plan, which features it includes, its limits and this month's
-        usage (workflows, runs, users). Admins also see the license key. Billing is managed
-        in Bentra (Settings > Billing), not here."""
+        """The organization's plan, which features it includes, its limits and current usage.
+        `users` are platform users (owners, admins, members); `requesters` are portal-only
+        people, on Business and Enterprise. A null limit is unlimited, 0 is not included.
+        Runs per month are never limited; `max_concurrent_runs` is how many execute at once,
+        and the rest wait in the queue. Admins also see the license key. Billing is managed in
+        Bentra (Settings > Billing), not here."""
         plan = await client.get(org, "plan/")
         return {key: value for key, value in plan.items() if key != "subscription"}
 
@@ -133,7 +136,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Brand the request portal requesters see. Only what you pass changes; an empty
+        """Brand the request portal requestors see. Only what you pass changes; an empty
         string resets that field."""
         body = {
             k: v
@@ -187,7 +190,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def list_form_categories(org: Org = None) -> dict[str, Any]:
         """The organization's form categories in display order, each with how many forms are
-        filed under it. Requesters browse the request portal by them and members filter the
+        filed under it. Requestors browse the request portal by them and members filter the
         Forms list by them; file a form under any number with update_workflow_settings
         (`categories`)."""
         return await client.get(org, "form-categories/")
@@ -280,7 +283,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         member_id: MemberId, role: OrgRole, org: Org = None
     ) -> dict[str, Any]:
         """Change a member's organization role. Only owners can grant or change the owner
-        role. Making someone a requester removes them from every workspace and revokes their
+        role. Making someone a requestor removes them from every workspace and revokes their
         API tokens."""
         return await client.patch(org, f"members/{uid(member_id, 'member_id')}/", {"role": role})
 
@@ -375,7 +378,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         org: Org = None,
     ) -> dict[str, Any]:
         """Add people and/or groups to a workspace at one role, all or nothing. Ones already
-        there keep their role (`added_users` / `added_groups` count the new ones). Requesters
+        there keep their role (`added_users` / `added_groups` count the new ones). Requestors
         can't join workspaces. Org owners and admins can do this for any workspace, workspace
         owners for theirs."""
         if not users and not groups:

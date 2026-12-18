@@ -236,7 +236,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
             list[str] | None,
             Field(
                 description="Category ids (list_form_categories) to file the form under, "
-                "replacing its current ones; [] for none. Where requesters and members find "
+                "replacing its current ones; [] for none. Where requestors and members find "
                 "the form, independent of the icon."
             ),
         ] = None,
