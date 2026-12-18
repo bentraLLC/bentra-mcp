@@ -106,7 +106,8 @@ permissions.
   Enterprise: `list_audit_events`), `modules` (the module registry: inspect,
   register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules),
   `account` (the account console, Enterprise, account admins only: `list_accounts`,
-  `get_account`, the account's admins, its users (invite, suspend, reactivate, remove,
+  `get_account`, the account's admins, its identity configuration (single sign-on, directory, domains, each
+  organization's automatic join), its users (invite, suspend, reactivate, remove,
   assign to organizations and workspaces), its groups (create, members, assign to
   organizations and workspaces), its service principals (create, assign, disable, revoke a
   token; tokens are issued in the console, never through an agent), its previews, its

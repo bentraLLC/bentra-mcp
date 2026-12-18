@@ -232,9 +232,12 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.delete(org, f"form-categories/{uid(category_id, 'category_id')}/")
 
     async def get_sso(org: Org = None) -> dict[str, Any]:
-        """The organization's single sign-on: connected identity providers and their state,
-        allowed email domains (with the DNS TXT record to add while pending), Directory Sync,
-        and `jit_role` (what someone at a verified domain becomes on first SSO sign-in)."""
+        """Single sign-on as this organization sees it: the account's identity provider and
+        its state, allowed email domains (with the DNS TXT record to add while pending),
+        Directory Sync, and this organization's own `jit_role` (what someone at a verified
+        domain becomes here on first SSO sign-in). The connection and domains are shared by
+        every organization on the account. `managed_by` says who changes them: `account`
+        (the account tools, e.g. get_account_identity) or `organization` (the tools here)."""
         return await client.get(org, "sso/")
 
     async def update_sso(jit_role: JitRole, org: Org = None) -> dict[str, Any]:
@@ -248,7 +251,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         org: Org = None,
     ) -> dict[str, Any]:
         """Add an allowed email domain. It starts pending: tell the user to add the returned
-        DNS TXT record (txt_name / txt_value), then call verify_sso_domain."""
+        DNS TXT record (txt_name / txt_value), then call verify_sso_domain. Refused (409)
+        when get_sso says `managed_by` is `account`: use add_account_domain there."""
         return await client.post(org, "sso/domains/", {"domain": domain})
 
     async def verify_sso_domain(domain_id: DomainId, org: Org = None) -> dict[str, Any]:
@@ -264,7 +268,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def get_sso_setup_link(intent: SetupIntent = "sso", org: Org = None) -> dict[str, Any]:
         """A single-use link (about 5 minutes) to the WorkOS setup assistant: `sso` connects an
         identity provider, `dsync` sets up Directory Sync, `domain_verification` verifies a
-        domain. Give the link to the user; a person completes setup, you can't."""
+        domain. Give the link to the user; a person completes setup, you can't. Refused (409)
+        when get_sso says `managed_by` is `account`: use get_account_setup_link there."""
         return await client.post(org, "sso/setup-link/", {"intent": intent})
 
     # Members and invitations -----------------------------------------------------------

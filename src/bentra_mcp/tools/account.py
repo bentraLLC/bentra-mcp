@@ -25,6 +25,13 @@ ActorType = Literal["user", "api_token", "mcp", "runner", "system"]
 UserStatus = Literal["active", "suspended", "removed"]
 UserId = Annotated[str, Field(description="The user's `id` from list_account_users.")]
 GroupId = Annotated[str, Field(description="The group's `id` from list_account_groups.")]
+IdentityDomainId = Annotated[
+    str,
+    Field(
+        description="Domain `id` from get_account_identity (starts with org_domain_).",
+        pattern=r"^[A-Za-z0-9_]{1,64}$",
+    ),
+]
 PrincipalId = Annotated[
     str,
     Field(
@@ -561,7 +568,78 @@ def build(client: BentraClient) -> list[ToolSpec]:
             f"service-principals/{principal_id}/tokens/{uid(token_id, 'token_id')}/",
         )
 
+    async def get_account_identity(account: Account = None) -> dict[str, Any]:
+        """The account's identity configuration, shared by every organization on it: its
+        single sign-on connection and state, its Directory Sync, its allowed email domains
+        (with the DNS TXT record to add while pending), and each organization's own
+        automatic-join setting (`organizations[].jit_role`). An account has one connection
+        and one directory; `problems` says when WorkOS holds more."""
+        return await client.account_request("GET", account, "identity/")
+
+    async def add_account_domain(
+        domain: Annotated[str, Field(description="Email domain, like acme.com.")],
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Add an allowed email domain for the account. It starts pending: tell the user to
+        add the returned DNS TXT record (txt_name / txt_value), then call
+        verify_account_domain."""
+        return await client.account_request(
+            "POST", account, "identity/domains/", json={"domain": domain}
+        )
+
+    async def verify_account_domain(
+        domain_id: IdentityDomainId, account: Account = None
+    ) -> dict[str, Any]:
+        """Check a pending domain's DNS TXT record now. DNS changes can take a while; if
+        `verified` is still false, ask the user to retry later."""
+        return await client.account_request(
+            "POST", account, f"identity/domains/{domain_id}/verify/"
+        )
+
+    async def remove_account_domain(
+        domain_id: IdentityDomainId, account: Account = None
+    ) -> dict[str, Any]:
+        """Remove an allowed email domain from the account. People at it stop being sent to
+        the identity provider, in every organization. Confirm with the user first."""
+        return await client.account_request("DELETE", account, f"identity/domains/{domain_id}/")
+
+    async def get_account_setup_link(
+        intent: Literal["sso", "dsync", "domain_verification"] = "sso",
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """A single-use link (about 5 minutes) to the WorkOS setup assistant for the
+        account: `sso` connects or changes its identity provider, `dsync` its directory,
+        `domain_verification` verifies a domain. Give the link to the user; a person
+        completes setup, you can't."""
+        return await client.account_request(
+            "POST", account, "identity/setup-link/", json={"intent": intent}
+        )
+
+    async def set_organization_auto_join(
+        organization: OrganizationId,
+        jit_role: Annotated[
+            Literal["off", "requester", "member"],
+            Field(description="off = invite or assign only."),
+        ],
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Choose whether someone at a verified domain who signs in through the account's
+        single sign-on joins this organization without an invite, and as what. Off by
+        default; each organization is set on its own. Existing members keep their role."""
+        return await client.account_request(
+            "PUT",
+            account,
+            f"identity/organizations/{organization}/",
+            json={"jit_role": jit_role},
+        )
+
     return [
+        read(get_account_identity),
+        write(add_account_domain),
+        write(verify_account_domain, idempotent=True),
+        destructive(remove_account_domain, idempotent=True),
+        write(get_account_setup_link),
+        write(set_organization_auto_join, idempotent=True),
         read(list_service_principals),
         read(get_service_principal),
         write(create_service_principal),

@@ -73,8 +73,17 @@ PRINCIPAL_TOOLS = {
     "unassign_service_principal_from_organization",
     "revoke_service_principal_token",
 }
-ACCOUNT_TOOLS |= PRINCIPAL_TOOLS
+IDENTITY_TOOLS = {
+    "get_account_identity",
+    "add_account_domain",
+    "verify_account_domain",
+    "remove_account_domain",
+    "get_account_setup_link",
+    "set_organization_auto_join",
+}
+ACCOUNT_TOOLS |= PRINCIPAL_TOOLS | IDENTITY_TOOLS
 DESTRUCTIVE = {
+    "remove_account_domain",
     "disable_service_principal",
     "delete_service_principal",
     "unassign_service_principal_from_organization",
@@ -354,6 +363,47 @@ CASES = [
         {},
         None,
     ),
+    ("get_account_identity", {}, "GET", "identity/", {}, None),
+    (
+        "add_account_domain",
+        {"domain": "acme.com"},
+        "POST",
+        "identity/domains/",
+        {},
+        {"domain": "acme.com"},
+    ),
+    (
+        "verify_account_domain",
+        {"domain_id": "org_domain_01H"},
+        "POST",
+        "identity/domains/org_domain_01H/verify/",
+        {},
+        None,
+    ),
+    (
+        "remove_account_domain",
+        {"domain_id": "org_domain_01H"},
+        "DELETE",
+        "identity/domains/org_domain_01H/",
+        {},
+        None,
+    ),
+    (
+        "get_account_setup_link",
+        {"intent": "dsync"},
+        "POST",
+        "identity/setup-link/",
+        {},
+        {"intent": "dsync"},
+    ),
+    (
+        "set_organization_auto_join",
+        {"organization": ORG, "jit_role": "member"},
+        "PUT",
+        f"identity/organizations/{ORG}/",
+        {},
+        {"jit_role": "member"},
+    ),
 ]
 
 
@@ -610,4 +660,10 @@ async def test_a_service_principal_cannot_be_made_an_owner(account_server, bentr
             "assign_service_principal_to_organization",
             {"principal_id": PRINCIPAL, "organization": ORG, "role": "owner"},
         )
+    assert bentra.calls == []
+
+
+async def test_a_domain_id_cannot_add_path_segments(account_server, bentra):
+    with pytest.raises(ToolError):
+        await account_server.call_tool("remove_account_domain", {"domain_id": "x/../../users"})
     assert bentra.calls == []
