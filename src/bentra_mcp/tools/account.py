@@ -323,50 +323,88 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def list_account_group_members(
         group_id: GroupId,
+        kind: Annotated[
+            Literal["member", "group"],
+            Field(description="member = users and service principals; group = nested groups."),
+        ] = "member",
         q: Annotated[str | None, Field(description="Part of a name or email.")] = None,
         page: Annotated[int, Field(ge=1)] = 1,
         page_size: Annotated[int, Field(ge=1, le=100)] = 25,
         account: Account = None,
     ) -> dict[str, Any]:
-        """The people in an account group."""
+        """The direct members of an account group. Each result has a `kind`: `user` or
+        `service_principal`, or with kind="group" the groups nested in it (whose members
+        count as members of this group too)."""
         return await client.account_request(
             "GET",
             account,
             f"groups/{uid(group_id, 'group_id')}/members/",
-            params={"q": q, "page": page, "page_size": page_size},
+            params={
+                "kind": "group" if kind == "group" else None,
+                "q": q,
+                "page": page,
+                "page_size": page_size,
+            },
         )
 
     async def add_account_group_members(
         group_id: GroupId,
         users: Annotated[
-            list[str],
-            Field(
-                description="Emails of account users. All are added, or none.",
-                min_length=1,
-                max_length=100,
-            ),
-        ],
+            list[str] | None,
+            Field(description="Account users, by email or `id`.", max_length=100),
+        ] = None,
+        groups: Annotated[
+            list[str] | None,
+            Field(description="Other account groups to nest in this one, by `id`.", max_length=100),
+        ] = None,
+        service_principals: Annotated[
+            list[str] | None,
+            Field(description="Service principals, by `id`.", max_length=100),
+        ] = None,
         account: Account = None,
     ) -> dict[str, Any]:
-        """Add account users to a group. They join every organization the group is assigned
-        to, if it has seats; anyone without a seat is left out and recorded in the account's
-        audit log."""
+        """Add users, service principals and other groups to an account group, all or
+        nothing. Everyone in a group you add, including groups nested inside it, becomes a
+        member. They join every organization this group reaches, if it has seats; anyone
+        without a seat is left out and recorded in the account's audit log. A group can't
+        contain itself or a group it is inside of."""
+        body = {
+            key: value
+            for key, value in {
+                "users": users,
+                "groups": [uid(g, "groups") for g in groups or []],
+                "service_principals": service_principals,
+            }.items()
+            if value
+        }
+        if not body:
+            raise ToolError("Pass users, groups or service_principals to add.")
         return await client.account_request(
-            "POST", account, f"groups/{uid(group_id, 'group_id')}/members/", json={"users": users}
+            "POST", account, f"groups/{uid(group_id, 'group_id')}/members/", json=body
         )
 
     async def remove_account_group_member(
         group_id: GroupId,
-        user: Annotated[str, Field(description="The member's email.")],
+        user: Annotated[str | None, Field(description="A user's email or `id`.")] = None,
+        group: Annotated[str | None, Field(description="A nested group's `id`.")] = None,
+        service_principal: Annotated[
+            str | None, Field(description="A service principal's `id`.")
+        ] = None,
         account: Account = None,
     ) -> dict[str, Any]:
-        """Remove someone from a group. They leave every organization they were in only
-        through it. Confirm with the user before calling."""
+        """Remove one member from a group: a user, a service principal or a nested group.
+        Whoever was in an organization only through it leaves that organization. Confirm
+        with the user before calling."""
+        given = {
+            "user": user,
+            "group": uid(group, "group") if group else None,
+            "service_principal": service_principal,
+        }
+        body = {key: value for key, value in given.items() if value}
+        if len(body) != 1:
+            raise ToolError("Pass exactly one of user, group or service_principal.")
         return await client.account_request(
-            "POST",
-            account,
-            f"groups/{uid(group_id, 'group_id')}/members/remove/",
-            json={"user": user},
+            "POST", account, f"groups/{uid(group_id, 'group_id')}/members/remove/", json=body
         )
 
     async def assign_group_to_organization(

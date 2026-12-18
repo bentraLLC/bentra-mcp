@@ -243,6 +243,30 @@ CASES = [
         {"user": "ana@acme.test"},
     ),
     (
+        "list_account_group_members",
+        {"group_id": GROUP, "kind": "group"},
+        "GET",
+        f"groups/{GROUP}/members/",
+        {"kind": "group", "page": "1", "page_size": "25"},
+        None,
+    ),
+    (
+        "add_account_group_members",
+        {"group_id": GROUP, "groups": [GROUP], "service_principals": ["abc123def"]},
+        "POST",
+        f"groups/{GROUP}/members/",
+        {},
+        {"groups": [GROUP], "service_principals": ["abc123def"]},
+    ),
+    (
+        "remove_account_group_member",
+        {"group_id": GROUP, "group": GROUP},
+        "POST",
+        f"groups/{GROUP}/members/remove/",
+        {},
+        {"group": GROUP},
+    ),
+    (
         "assign_group_to_organization",
         {"group_id": GROUP, "organization": ORG, "role": "requester"},
         "PUT",
@@ -666,4 +690,15 @@ async def test_a_service_principal_cannot_be_made_an_owner(account_server, bentr
 async def test_a_domain_id_cannot_add_path_segments(account_server, bentra):
     with pytest.raises(ToolError):
         await account_server.call_tool("remove_account_domain", {"domain_id": "x/../../users"})
+    assert bentra.calls == []
+
+
+async def test_group_member_tools_need_something_to_act_on(account_server, bentra):
+    with pytest.raises(ToolError, match="users, groups or service_principals"):
+        await account_server.call_tool("add_account_group_members", {"group_id": GROUP})
+    with pytest.raises(ToolError, match="exactly one"):
+        await account_server.call_tool(
+            "remove_account_group_member",
+            {"group_id": GROUP, "user": "ana@acme.test", "group": GROUP},
+        )
     assert bentra.calls == []
