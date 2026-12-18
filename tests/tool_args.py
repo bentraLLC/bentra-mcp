@@ -8,7 +8,6 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 UUID = "11111111-1111-4111-8111-111111111111"
-WORKOS_DOMAIN_ID = "org_domain_01HZZZZZZZZZZZZZZZZZZZZZZZ"
 PNG_BASE64 = "iVBORw0KGgo="
 
 # Every `pattern` a tool argument uses, with a value that matches it. An unknown pattern fails
@@ -38,8 +37,6 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "upload_form_icon": {"image_base64": PNG_BASE64},
     "update_form_category": {"name": "Renamed"},
     "reorder_form_categories": {"category_ids": [UUID]},
-    "verify_sso_domain": {"domain_id": WORKOS_DOMAIN_ID},
-    "remove_sso_domain": {"domain_id": WORKOS_DOMAIN_ID},
     "update_workspace": {"name": "Renamed"},
     "add_workspace_member": {"users": ["member@bentra.test"]},
     "update_group": {"name": "Renamed"},

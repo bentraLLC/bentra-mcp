@@ -241,8 +241,9 @@ forms, submit requests and follow them. Members can use it too.
    of categories, or none (then it only shows under All forms). The workflow must be active.
 5. Approvals: approvers act from the portal too: add_approver on each workflow.
 6. People: invite_member(email, role="requester") for people who should only use the portal.
-   With SSO set up, people at the organization's verified domains can join as requestors
-   automatically: update_sso(jit_role="requester") (see the administration guide).
+   With single sign-on set up for the account, an account admin can let people at its
+   verified domains join as requestors automatically:
+   set_organization_auto_join(organization, jit_role="requester").
 """
 
 ADMINISTRATION = """\
@@ -267,11 +268,13 @@ Needs the matching admin rights; a refused call means the user lacks them.
   (grant_workflow_role).
 - Variable collections: create_variable_collection, update_variable_collection,
   delete_variable_collection, variables inside them, attach_collection to workflows.
-- Single sign-on: get_sso shows connections, domains and provisioning. add_sso_domain, then
-  the user adds the returned DNS TXT record and you call verify_sso_domain. update_sso sets
-  jit_role (off / requester / member) for first-time SSO sign-ins at verified domains.
-  get_sso_setup_link gives a single-use link to the WorkOS assistant; the user connects the
-  identity provider there, you can't.
+- Single sign-on is the account's, managed by account admins with the account tools:
+  get_account_identity shows the connection, domains and each organization's automatic
+  join. add_account_domain, then the user adds the returned DNS TXT record and you call
+  verify_account_domain. set_organization_auto_join sets what a first-time SSO sign-in at
+  a verified domain becomes in an organization (off / requester / member).
+  get_account_setup_link gives a single-use link to the WorkOS assistant; the user
+  connects the identity provider there, you can't. Organizations have no SSO tools.
 - Not here (they hold secrets): VCS connectors, runner pools and tokens, API tokens.
   Point the user to Bentra's Settings pages.
 """
