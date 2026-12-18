@@ -23,6 +23,7 @@ from .guides import GUIDES
 from .tools import (
     ToolSpec,
     access,
+    account,
     admin,
     audit,
     datasets,
@@ -51,6 +52,7 @@ TOOLSET_BUILDERS = {
     "admin": admin.build,
     "audit": audit.build,
     "modules": modules.build,
+    "account": account.build,
 }
 
 INSTRUCTIONS = """\

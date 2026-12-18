@@ -10,7 +10,7 @@ import httpx2
 from mcp.server.mcpserver.exceptions import ToolError
 
 from .auth import RateLimiter
-from .config import ORG_SLUG, Config
+from .config import ACCOUNT_ID, ORG_SLUG, Config
 from .credentials import Credentials, cookieless_jar
 
 USER_AGENT = f"bentra-mcp/{version('bentra-mcp')}"
@@ -48,6 +48,9 @@ def error_for(response: httpx2.Response) -> ToolError:
             "Bentra rejected the API token (invalid, expired, revoked, or for another org). "
             "Create a new token in Bentra under Settings > API Access, or sign in again."
         )
+    if status == 402:
+        # A plan gate or a lapsed license: Bentra's message names the feature and the plan.
+        return ToolError(f"Not available on this plan: {detail}")
     if status == 403:
         return ToolError(
             f"Forbidden: {detail} The API token may be missing a required scope, or your "
@@ -107,6 +110,36 @@ class BentraClient:
         choices = ", ".join(f"{o['slug']} ({o['name']})" for o in orgs)  # names can repeat
         raise ToolError(f"You belong to several organizations; pass `org` as one of: {choices}.")
 
+    async def resolve_account(self, account: str | None) -> str:
+        """The account to administer: as given, else the default (stdio) or the only one."""
+        if account:
+            account = account.strip().lower()
+            if not ACCOUNT_ID.match(account):
+                raise ToolError(
+                    f"account must be an account ID from list_accounts, got {account!r}."
+                )
+            return account
+        default = self.credentials.default_account()
+        if default:
+            return default
+        accounts = await self.credentials.accounts()
+        if len(accounts) == 1:
+            return accounts[0]["id"]
+        if not accounts:
+            raise ToolError(self.credentials.no_account_message())
+        choices = ", ".join(f"{a['id']} ({a['name']})" for a in accounts)
+        raise ToolError(f"You administer several accounts; pass `account` as one of: {choices}.")
+
+    async def _send(self, method: str, url: str, token: str, **kwargs: Any) -> httpx2.Response:
+        try:
+            return await self._http.request(
+                method, url, headers={"Authorization": f"Bearer {token}"}, **kwargs
+            )
+        except httpx2.TimeoutException as exc:
+            raise ToolError(f"Bentra at {self._config.url} did not respond in time.") from exc
+        except httpx2.RequestError as exc:
+            raise ToolError(f"Could not reach Bentra at {self._config.url}.") from exc
+
     async def request(
         self,
         method: str,
@@ -125,22 +158,54 @@ class BentraClient:
         slug = await self.resolve_org(org)
         token = await self.credentials.token_for(slug)
         clean_params = {k: v for k, v in (params or {}).items() if v is not None}
-        try:
-            response = await self._http.request(
-                method,
-                self._config.api_base(slug) + url,
-                params=clean_params,
-                json=json,
-                files=files,
-                data=data,
-                headers={"Authorization": f"Bearer {token}"},
-            )
-        except httpx2.TimeoutException as exc:
-            raise ToolError(f"Bentra at {self._config.url} did not respond in time.") from exc
-        except httpx2.RequestError as exc:
-            raise ToolError(f"Could not reach Bentra at {self._config.url}.") from exc
+        response = await self._send(
+            method,
+            self._config.api_base(slug) + url,
+            token,
+            params=clean_params,
+            json=json,
+            files=files,
+            data=data,
+        )
         if response.status_code == 401:
             self.credentials.forget(slug)
+        if response.status_code >= 400:
+            raise error_for(response)
+        if not response.content:
+            return {"success": True}
+        return response.json()
+
+    async def account_request(
+        self,
+        method: str,
+        account: str | None,
+        url: str,
+        /,
+        *,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> Any:
+        """A call to the account API (/api/v1/accounts/<account>/…) with an account token.
+        An organization token is never sent there, and an account token never anywhere else."""
+        if self._limiter is not None:
+            self._limiter.check(self.credentials.caller())
+        check_path(url)
+        account_id = await self.resolve_account(account)
+        token = await self.credentials.account_token_for(account_id)
+        clean_params = {k: v for k, v in (params or {}).items() if v is not None}
+        response = await self._send(
+            method,
+            self._config.account_api_base(account_id) + url,
+            token,
+            params=clean_params,
+            json=json,
+        )
+        if response.status_code == 401:
+            self.credentials.forget_account(account_id)
+            raise ToolError(
+                "Bentra rejected the account token (invalid, expired or revoked). Create a "
+                "new one in the account console under API tokens, or sign in again."
+            )
         if response.status_code >= 400:
             raise error_for(response)
         if not response.content:

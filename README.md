@@ -57,7 +57,9 @@ Settings come from environment variables:
 | `BENTRA_URL` | yes | e.g. `https://app.bentralabs.com` |
 | `BENTRA_ORG` | yes | Your organization's ID (Settings → Organization → URL ID; the `<id>` in `/orgs/<id>/`) |
 | `BENTRA_API_TOKEN` | yes | The token from step 1 |
-| `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin,audit,modules` (default: all) |
+| `BENTRA_ACCOUNT` | no | For the `account` tools: your account's ID (the `<id>` in the account console's URL, `/account/<id>/`). With it, `BENTRA_ORG` and `BENTRA_API_TOKEN` become optional |
+| `BENTRA_ACCOUNT_TOKEN` | with `BENTRA_ACCOUNT` | An account API token (account console → API tokens). A different credential from the organization token |
+| `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin,audit,modules,account` (default: all) |
 | `BENTRA_READ_ONLY` | no | `true` to expose only read tools |
 | `BENTRA_TIMEOUT_SECONDS` | no | Seconds a call to Bentra may take before the tool fails (default 30) |
 
@@ -102,7 +104,12 @@ permissions.
   sharing and read grants), `admin` (organization, plan and usage, account organizations, your theme preference, portal branding, icon and logo,
   members, invitations, workspaces, groups), `audit` (the organization audit log,
   Enterprise: `list_audit_events`), `modules` (the module registry: inspect,
-  register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules).
+  register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules),
+  `account` (the account console, Enterprise, account admins only: `list_accounts`,
+  `get_account`, the account's admins, and the account's own audit log. These act on an
+  account, take `account` not `org`, and use an account token: locally
+  `BENTRA_ACCOUNT_TOKEN`, hosted only if you tick **Let it administer the account** when
+  connecting).
   Read tools are marked read-only; deletes,
   overwrites, publishing, archiving, removals and approvals are marked destructive.
 - **Resources**: `bentra://schemas/form`, the JSON schema `form.yml` must satisfy;

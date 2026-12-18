@@ -1,7 +1,8 @@
 """Settings from the environment.
 
 Two transports:
-- stdio (default): launched locally by an AI client with a personal API token for one org.
+- stdio (default): launched locally by an AI client with a personal API token for one org,
+  an account API token for one account (the `account` toolset), or both.
 - http: the hosted server. Users sign in through WorkOS AuthKit (OAuth); the server exchanges
   their access token with Bentra for short-lived per-org API tokens.
 """
@@ -24,8 +25,10 @@ TOOLSETS = (
     "admin",
     "audit",
     "modules",
+    "account",
 )
 ORG_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+ACCOUNT_ID = re.compile(r"^[a-z0-9]{6,32}$")
 _TRUE = {"1", "true", "yes", "on"}
 
 
@@ -40,6 +43,8 @@ class Config:
     # stdio
     org: str | None = None
     token: str = ""
+    account: str | None = None
+    account_token: str = ""
     # http
     service_token: str = ""
     authkit_domain: str = ""
@@ -57,6 +62,9 @@ class Config:
     def api_base(self, org: str) -> str:
         return f"{self.url}/orgs/{org}/api/v1/"
 
+    def account_api_base(self, account: str) -> str:
+        return f"{self.url}/api/v1/accounts/{account}/"
+
     @property
     def exchange_base(self) -> str:
         return f"{self.url}/api/v1/mcp/"
@@ -64,7 +72,8 @@ class Config:
     def __repr__(self) -> str:  # never print credentials
         return (
             f"Config(url={self.url!r}, transport={self.transport!r}, org={self.org!r}, "
-            f"token='***', service_token='***', toolsets={self.toolsets!r}, "
+            f"account={self.account!r}, token='***', account_token='***', "
+            f"service_token='***', toolsets={self.toolsets!r}, "
             f"read_only={self.read_only!r})"
         )
 
@@ -107,6 +116,27 @@ def _toolsets(env: Mapping[str, str]) -> tuple[str, ...]:
     return toolsets
 
 
+def _stdio_credentials(env: Mapping[str, str]) -> dict[str, str | None]:
+    """An organization and its API token, an account and its account token, or both. With
+    neither named, the organization pair is the one asked for."""
+    account = env.get("BENTRA_ACCOUNT", "").strip().lower()
+    credentials: dict[str, str | None] = {}
+    if account:
+        if not ACCOUNT_ID.match(account):
+            raise ConfigError(
+                "BENTRA_ACCOUNT must be your account's ID (the id in the account console's URL)."
+            )
+        credentials.update(account=account, account_token=_required(env, "BENTRA_ACCOUNT_TOKEN"))
+    if not account or env.get("BENTRA_ORG", "").strip():
+        org = _required(env, "BENTRA_ORG")
+        if not ORG_SLUG.match(org):
+            raise ConfigError(
+                "BENTRA_ORG must be your organization's ID (Settings -> Organization -> URL ID)."
+            )
+        credentials.update(org=org, token=_required(env, "BENTRA_API_TOKEN"))
+    return credentials
+
+
 def load_config(env: Mapping[str, str] | None = None) -> Config:
     env = os.environ if env is None else env
     transport = env.get("BENTRA_TRANSPORT", "stdio").strip() or "stdio"
@@ -119,14 +149,7 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
     }
 
     if transport == "stdio":
-        org = _required(env, "BENTRA_ORG")
-        if not ORG_SLUG.match(org):
-            raise ConfigError(
-                "BENTRA_ORG must be your organization's ID (Settings -> Organization -> URL ID)."
-            )
-        return Config(
-            transport="stdio", org=org, token=_required(env, "BENTRA_API_TOKEN"), **common
-        )
+        return Config(transport="stdio", **_stdio_credentials(env), **common)
 
     if transport == "http":
         domain = _required(env, "AUTHKIT_DOMAIN")
