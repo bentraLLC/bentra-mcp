@@ -14,9 +14,9 @@ Reaction = Literal["👍", "❤️", "😂", "🎉", "👀", "🚀", "👎", "�
 
 
 def _comment_url(request_id: str, comment_id: str) -> str:
-    return (
-        f"requests/{uid(request_id, 'request_id')}/comments/{uid(comment_id, 'comment_id')}/"
-    )
+    return f"requests/{uid(request_id, 'request_id')}/comments/{uid(comment_id, 'comment_id')}/"
+
+
 Status = Literal[
     "pending",
     "changes_requested",
