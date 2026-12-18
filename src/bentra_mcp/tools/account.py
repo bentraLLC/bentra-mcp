@@ -21,6 +21,15 @@ Account = Annotated[
     ),
 ]
 ActorType = Literal["user", "api_token", "mcp", "runner", "system"]
+UserStatus = Literal["active", "suspended", "removed"]
+UserId = Annotated[str, Field(description="The user's `id` from list_account_users.")]
+OrganizationId = Annotated[
+    str,
+    Field(
+        description="The organization's ID (`id` from list_organizations_of_account).",
+        pattern=r"^[a-z0-9][a-z0-9-]*$",
+    ),
+]
 
 
 def build(client: BentraClient) -> list[ToolSpec]:
@@ -97,6 +106,153 @@ def build(client: BentraClient) -> list[ToolSpec]:
             },
         )
 
+    async def list_account_users(
+        q: Annotated[str | None, Field(description="Part of a name or email.")] = None,
+        status: Annotated[
+            UserStatus | None,
+            Field(description="active, suspended or removed. Default: active and suspended."),
+        ] = None,
+        role: Annotated[
+            Literal["admin", "user"] | None, Field(description="admin = account admins only.")
+        ] = None,
+        page: Annotated[int, Field(ge=1)] = 1,
+        page_size: Annotated[int, Field(ge=1, le=100)] = 25,
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Everyone in the account: `id` (the user's account id, for the other user tools),
+        `email`, `name`, `role`, `status`, how they joined (`sources`) and the
+        `organizations` they are in with their role in each. Being in the account gives no
+        access by itself."""
+        return await client.account_request(
+            "GET",
+            account,
+            "users/",
+            params={"q": q, "status": status, "role": role, "page": page, "page_size": page_size},
+        )
+
+    async def get_account_user(user_id: UserId, account: Account = None) -> dict[str, Any]:
+        """One account user, with their organizations and the workspaces they hold in each."""
+        return await client.account_request("GET", account, f"users/{uid(user_id, 'user_id')}/")
+
+    async def invite_account_user(
+        email: Annotated[str, Field(description="Who to invite.")],
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Email someone an invitation to join the account. Accepting makes them an account
+        user with no access to anything until you assign an organization
+        (assign_user_to_organization)."""
+        return await client.account_request("POST", account, "invitations/", json={"email": email})
+
+    async def list_account_invitations(account: Account = None) -> dict[str, Any]:
+        """Invitations to the account that are still waiting to be accepted."""
+        return await client.account_request("GET", account, "invitations/")
+
+    async def revoke_account_invitation(
+        invitation_id: Annotated[str, Field(description="`id` from list_account_invitations.")],
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Cancel a pending invitation: its link stops working."""
+        return await client.account_request(
+            "DELETE", account, f"invitations/{uid(invitation_id, 'invitation_id')}/"
+        )
+
+    async def suspend_account_user(user_id: UserId, account: Account = None) -> dict[str, Any]:
+        """Shut a user out of every organization in the account, by sign-in and by API
+        token, without removing anything they have. Lasts until reactivate_account_user.
+        Confirm with the user before calling."""
+        return await client.account_request(
+            "POST", account, f"users/{uid(user_id, 'user_id')}/suspend/"
+        )
+
+    async def reactivate_account_user(user_id: UserId, account: Account = None) -> dict[str, Any]:
+        """Lift a suspension: the user gets back the access they had."""
+        return await client.account_request(
+            "POST", account, f"users/{uid(user_id, 'user_id')}/reactivate/"
+        )
+
+    async def remove_account_user(user_id: UserId, account: Account = None) -> dict[str, Any]:
+        """Remove a user from the account: out of every organization on it, with their
+        workspace and workflow roles, and their API tokens revoked. Refused if they are the
+        last owner of an organization or the last account admin. Can't be undone. Confirm
+        with the user before calling."""
+        return await client.account_request("DELETE", account, f"users/{uid(user_id, 'user_id')}/")
+
+    async def assign_user_to_organization(
+        user_id: UserId,
+        organization: OrganizationId,
+        role: Annotated[
+            Literal["owner", "admin", "member", "requester"],
+            Field(description="requester = request portal only."),
+        ] = "member",
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Put an account user in one of the account's organizations with a role, or change
+        the role they have there. Needs a free seat in that organization's plan."""
+        return await client.account_request(
+            "PUT",
+            account,
+            f"users/{uid(user_id, 'user_id')}/organizations/{organization}/",
+            json={"role": role},
+        )
+
+    async def unassign_user_from_organization(
+        user_id: UserId, organization: OrganizationId, account: Account = None
+    ) -> dict[str, Any]:
+        """Take a user out of an organization: they lose its workspaces, roles and API
+        tokens. They stay in the account. Confirm with the user before calling."""
+        return await client.account_request(
+            "DELETE", account, f"users/{uid(user_id, 'user_id')}/organizations/{organization}/"
+        )
+
+    async def assign_user_to_workspace(
+        user_id: UserId,
+        organization: OrganizationId,
+        workspace: Annotated[str, Field(description="Workspace slug, e.g. default.")],
+        role: Literal["owner", "member"] = "member",
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Give a user a role in a workspace, or change it. They must already be in the
+        organization (assign_user_to_organization) as more than a requester."""
+        return await client.account_request(
+            "PUT",
+            account,
+            f"users/{uid(user_id, 'user_id')}/organizations/{organization}/workspaces/{workspace}/",
+            json={"role": role},
+        )
+
+    async def unassign_user_from_workspace(
+        user_id: UserId,
+        organization: OrganizationId,
+        workspace: Annotated[str, Field(description="Workspace slug.")],
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Take a user out of a workspace. They stay in the organization."""
+        return await client.account_request(
+            "DELETE",
+            account,
+            f"users/{uid(user_id, 'user_id')}/organizations/{organization}/workspaces/{workspace}/",
+        )
+
+    async def list_organizations_of_account(account: Account = None) -> dict[str, Any]:
+        """Every organization on the account: `id` (pass it as `organization` here, or as
+        `org` to organization tools if you are a member), `name`, and how many platform
+        `users` and `requesters` it has."""
+        return await client.account_request("GET", account, "organizations/")
+
+    async def create_organization_in_account(
+        name: Annotated[str, Field(description="The new organization's name.")],
+        owner: Annotated[
+            str, Field(description="Email of an account user who will own the organization.")
+        ],
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Create an organization on the account, owned by `owner`. The caller gets no
+        access to it unless they are the owner. Counts against the plan's organization
+        limit. Confirm with the user before calling."""
+        return await client.account_request(
+            "POST", account, "organizations/", json={"name": name, "owner": owner}
+        )
+
     return [
         read(list_accounts),
         read(get_account),
@@ -104,4 +260,18 @@ def build(client: BentraClient) -> list[ToolSpec]:
         write(grant_account_admin, idempotent=True),
         destructive(revoke_account_admin, idempotent=True),
         read(list_account_audit_events),
+        read(list_account_users),
+        read(get_account_user),
+        write(invite_account_user),
+        read(list_account_invitations),
+        destructive(revoke_account_invitation, idempotent=True),
+        destructive(suspend_account_user),
+        write(reactivate_account_user),
+        destructive(remove_account_user, idempotent=True),
+        write(assign_user_to_organization, idempotent=True),
+        destructive(unassign_user_from_organization, idempotent=True),
+        write(assign_user_to_workspace, idempotent=True),
+        destructive(unassign_user_from_workspace, idempotent=True),
+        read(list_organizations_of_account),
+        write(create_organization_in_account),
     ]

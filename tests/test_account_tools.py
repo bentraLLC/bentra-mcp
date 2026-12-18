@@ -29,7 +29,30 @@ ACCOUNT_TOOLS = {
     "grant_account_admin",
     "revoke_account_admin",
     "list_account_audit_events",
+    "list_account_users",
+    "get_account_user",
+    "invite_account_user",
+    "list_account_invitations",
+    "revoke_account_invitation",
+    "suspend_account_user",
+    "reactivate_account_user",
+    "remove_account_user",
+    "assign_user_to_organization",
+    "unassign_user_from_organization",
+    "assign_user_to_workspace",
+    "unassign_user_from_workspace",
+    "list_organizations_of_account",
+    "create_organization_in_account",
 }
+DESTRUCTIVE = {
+    "revoke_account_admin",
+    "revoke_account_invitation",
+    "suspend_account_user",
+    "remove_account_user",
+    "unassign_user_from_organization",
+    "unassign_user_from_workspace",
+}
+ORG = "k3j9x2m4pqrt"
 
 CASES = [
     # tool, arguments, method, path, query, json body
@@ -51,6 +74,76 @@ CASES = [
         "audit/",
         {"action": "account.admin_granted", "page_size": "50"},
         None,
+    ),
+    (
+        "list_account_users",
+        {"q": "ana", "status": "suspended"},
+        "GET",
+        "users/",
+        {"q": "ana", "status": "suspended", "page": "1", "page_size": "25"},
+        None,
+    ),
+    ("get_account_user", {"user_id": ADMIN}, "GET", f"users/{ADMIN}/", {}, None),
+    (
+        "invite_account_user",
+        {"email": "new@acme.test"},
+        "POST",
+        "invitations/",
+        {},
+        {"email": "new@acme.test"},
+    ),
+    ("list_account_invitations", {}, "GET", "invitations/", {}, None),
+    (
+        "revoke_account_invitation",
+        {"invitation_id": ADMIN},
+        "DELETE",
+        f"invitations/{ADMIN}/",
+        {},
+        None,
+    ),
+    ("suspend_account_user", {"user_id": ADMIN}, "POST", f"users/{ADMIN}/suspend/", {}, None),
+    ("reactivate_account_user", {"user_id": ADMIN}, "POST", f"users/{ADMIN}/reactivate/", {}, None),
+    ("remove_account_user", {"user_id": ADMIN}, "DELETE", f"users/{ADMIN}/", {}, None),
+    (
+        "assign_user_to_organization",
+        {"user_id": ADMIN, "organization": ORG},
+        "PUT",
+        f"users/{ADMIN}/organizations/{ORG}/",
+        {},
+        {"role": "member"},
+    ),
+    (
+        "unassign_user_from_organization",
+        {"user_id": ADMIN, "organization": ORG},
+        "DELETE",
+        f"users/{ADMIN}/organizations/{ORG}/",
+        {},
+        None,
+    ),
+    (
+        "assign_user_to_workspace",
+        {"user_id": ADMIN, "organization": ORG, "workspace": "default", "role": "owner"},
+        "PUT",
+        f"users/{ADMIN}/organizations/{ORG}/workspaces/default/",
+        {},
+        {"role": "owner"},
+    ),
+    (
+        "unassign_user_from_workspace",
+        {"user_id": ADMIN, "organization": ORG, "workspace": "default"},
+        "DELETE",
+        f"users/{ADMIN}/organizations/{ORG}/workspaces/default/",
+        {},
+        None,
+    ),
+    ("list_organizations_of_account", {}, "GET", "organizations/", {}, None),
+    (
+        "create_organization_in_account",
+        {"name": "Acme EU", "owner": "ana@acme.test"},
+        "POST",
+        "organizations/",
+        {},
+        {"name": "Acme EU", "owner": "ana@acme.test"},
     ),
 ]
 
@@ -99,7 +192,9 @@ async def test_every_account_tool_is_registered_and_takes_an_optional_account(ac
         assert "account" in schema["properties"], name
         assert "account" not in schema.get("required", []), name
         assert "org" not in schema["properties"], name
-    assert tools["revoke_account_admin"].annotations.destructive_hint is True
+    for name in ACCOUNT_TOOLS:
+        assert tools[name].annotations.destructive_hint is (name in DESTRUCTIVE), name
+        assert len(tools[name].description.strip()) >= 20
     assert tools["get_account"].annotations.read_only_hint is True
 
 
@@ -253,3 +348,26 @@ async def test_hosted_needs_a_sign_in():
     server = hosted(FakeHostedBentra(accounts=[{"id": ACCOUNT, "name": "Acme"}]))
     with pytest.raises(ToolError, match="Not signed in"):
         await server.call_tool("get_account", {})
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"user_id": "not-a-uuid", "organization": ORG},
+        {"user_id": ADMIN, "organization": "../../orgs/acme"},
+        {"user_id": ADMIN, "organization": f"{ORG}/workspaces/x"},
+    ],
+)
+async def test_ids_that_would_reach_another_endpoint_are_refused(account_server, bentra, arguments):
+    with pytest.raises(ToolError):
+        await account_server.call_tool("assign_user_to_organization", arguments)
+    assert bentra.calls == []
+
+
+async def test_a_workspace_slug_cannot_add_path_segments(account_server, bentra):
+    with pytest.raises(ToolError):
+        await account_server.call_tool(
+            "assign_user_to_workspace",
+            {"user_id": ADMIN, "organization": ORG, "workspace": "a/../../b"},
+        )
+    assert bentra.calls == []
