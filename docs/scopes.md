@@ -37,8 +37,8 @@ token never works on an organization.
 
 | Scope | Lets the agent |
 |---|---|
-| `read:account` | Read the account, its admins, users, invitations, groups, organizations, previews and the account's own audit log |
-| `manage:account` | Make and remove account admins; invite, suspend, reactivate and remove users; assign users to organizations and workspaces; create, change and delete account groups, their members and their organization and workspace assignments; create organizations; switch previews on and off |
+| `read:account` | Read the account, its admins, users, invitations, groups, service principals, organizations, previews and the account's own audit log |
+| `manage:account` | Make and remove account admins; invite, suspend, reactivate and remove users; assign users to organizations and workspaces; create, change and delete account groups, their members and their organization and workspace assignments; create organizations; create, assign, disable and delete service principals and revoke their tokens; switch previews on and off |
 
 - **Hosted:** off by default. The agent gets an account token only if you are an account
   admin and tick **Let it administer the account** on the consent page. It stops working
@@ -47,4 +47,7 @@ token never works on an organization.
   account console under API tokens, with read-only access if the agent should only look.
 - The account console must be on the plan (Enterprise); otherwise the tools answer that it
   isn't available on the plan.
+- Issuing or rotating a service principal's token is not a tool: a new token is shown once
+  and must not pass through an agent's conversation. Do it in the account console, or call
+  the account API from your own script.
 

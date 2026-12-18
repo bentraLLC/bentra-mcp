@@ -108,7 +108,9 @@ permissions.
   `account` (the account console, Enterprise, account admins only: `list_accounts`,
   `get_account`, the account's admins, its users (invite, suspend, reactivate, remove,
   assign to organizations and workspaces), its groups (create, members, assign to
-  organizations and workspaces), its previews, its organizations (list, create with a named
+  organizations and workspaces), its service principals (create, assign, disable, revoke a
+  token; tokens are issued in the console, never through an agent), its previews, its
+  organizations (list, create with a named
   owner), and the account's own audit log. These act on an
   account, take `account` not `org`, and use an account token: locally
   `BENTRA_ACCOUNT_TOKEN`, hosted only if you tick **Let it administer the account** when

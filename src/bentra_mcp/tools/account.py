@@ -25,6 +25,13 @@ ActorType = Literal["user", "api_token", "mcp", "runner", "system"]
 UserStatus = Literal["active", "suspended", "removed"]
 UserId = Annotated[str, Field(description="The user's `id` from list_account_users.")]
 GroupId = Annotated[str, Field(description="The group's `id` from list_account_groups.")]
+PrincipalId = Annotated[
+    str,
+    Field(
+        description="The service principal's `id` from list_service_principals.",
+        pattern=r"^[a-z0-9]{6,32}$",
+    ),
+]
 OrganizationId = Annotated[
     str,
     Field(
@@ -434,7 +441,137 @@ def build(client: BentraClient) -> list[ToolSpec]:
             "PUT", account, f"previews/{key}/", json={"enabled": enabled}
         )
 
+    async def list_service_principals(
+        q: Annotated[str | None, Field(description="Part of a name.")] = None,
+        page: Annotated[int, Field(ge=1)] = 1,
+        page_size: Annotated[int, Field(ge=1, le=100)] = 25,
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """The account's service principals (identities for automation): `id`, `name`,
+        `status` (active or disabled) and how many `organizations` each is in. They can't
+        sign in, approve requests or own an organization, and use no seat."""
+        return await client.account_request(
+            "GET",
+            account,
+            "service-principals/",
+            params={"q": q, "page": page, "page_size": page_size},
+        )
+
+    async def get_service_principal(
+        principal_id: PrincipalId, account: Account = None
+    ) -> dict[str, Any]:
+        """One service principal: its `organizations` with the role in each, and its
+        `tokens` (which organization each is for, when it expires, when it was last used;
+        never the token itself)."""
+        return await client.account_request("GET", account, f"service-principals/{principal_id}/")
+
+    async def create_service_principal(
+        name: Annotated[str, Field(description="Unique in the account, e.g. deploy pipeline.")],
+        description: str = "",
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Create a service principal. It can do nothing until it is assigned to an
+        organization (assign_service_principal_to_organization) and a token is issued for
+        it in the account console (a token is shown once, to a person, never to an agent)."""
+        return await client.account_request(
+            "POST",
+            account,
+            "service-principals/",
+            json={"name": name, "description": description},
+        )
+
+    async def update_service_principal(
+        principal_id: PrincipalId,
+        name: str | None = None,
+        description: str | None = None,
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Rename or describe a service principal."""
+        body = {
+            k: v for k, v in {"name": name, "description": description}.items() if v is not None
+        }
+        if not body:
+            raise ToolError("Pass a name or a description to change.")
+        return await client.account_request(
+            "PATCH", account, f"service-principals/{principal_id}/", json=body
+        )
+
+    async def disable_service_principal(
+        principal_id: PrincipalId, account: Account = None
+    ) -> dict[str, Any]:
+        """Stop a service principal working everywhere at once: every token it has is
+        refused until it is enabled again. Confirm with the user before calling."""
+        return await client.account_request(
+            "POST", account, f"service-principals/{principal_id}/disable/"
+        )
+
+    async def enable_service_principal(
+        principal_id: PrincipalId, account: Account = None
+    ) -> dict[str, Any]:
+        """Let a disabled service principal work again; its tokens are valid again."""
+        return await client.account_request(
+            "POST", account, f"service-principals/{principal_id}/enable/"
+        )
+
+    async def delete_service_principal(
+        principal_id: PrincipalId, account: Account = None
+    ) -> dict[str, Any]:
+        """Delete a service principal: it leaves every organization and all its tokens are
+        revoked. Can't be undone. Confirm with the user before calling."""
+        return await client.account_request(
+            "DELETE", account, f"service-principals/{principal_id}/"
+        )
+
+    async def assign_service_principal_to_organization(
+        principal_id: PrincipalId,
+        organization: OrganizationId,
+        role: Annotated[
+            Literal["member", "admin"], Field(description="Never owner: a person owns.")
+        ] = "member",
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Put a service principal in one of the account's organizations as Member or
+        Admin, or change which. It uses no seat."""
+        return await client.account_request(
+            "PUT",
+            account,
+            f"service-principals/{principal_id}/organizations/{organization}/",
+            json={"role": role},
+        )
+
+    async def unassign_service_principal_from_organization(
+        principal_id: PrincipalId, organization: OrganizationId, account: Account = None
+    ) -> dict[str, Any]:
+        """Take a service principal out of an organization; its token there is revoked.
+        Confirm with the user before calling."""
+        return await client.account_request(
+            "DELETE", account, f"service-principals/{principal_id}/organizations/{organization}/"
+        )
+
+    async def revoke_service_principal_token(
+        principal_id: PrincipalId,
+        token_id: Annotated[str, Field(description="`id` of a token from get_service_principal.")],
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Revoke one of a service principal's tokens: anything using it stops at once.
+        Confirm with the user before calling."""
+        return await client.account_request(
+            "DELETE",
+            account,
+            f"service-principals/{principal_id}/tokens/{uid(token_id, 'token_id')}/",
+        )
+
     return [
+        read(list_service_principals),
+        read(get_service_principal),
+        write(create_service_principal),
+        write(update_service_principal, idempotent=True),
+        destructive(disable_service_principal, idempotent=True),
+        write(enable_service_principal, idempotent=True),
+        destructive(delete_service_principal, idempotent=True),
+        write(assign_service_principal_to_organization, idempotent=True),
+        destructive(unassign_service_principal_from_organization, idempotent=True),
+        destructive(revoke_service_principal_token, idempotent=True),
         read(list_account_previews),
         write(set_account_preview, idempotent=True),
         read(list_account_groups),

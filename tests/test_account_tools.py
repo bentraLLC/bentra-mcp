@@ -60,7 +60,25 @@ GROUP_TOOLS = {
     "unassign_group_from_workspace",
 }
 ACCOUNT_TOOLS |= GROUP_TOOLS | {"list_account_previews", "set_account_preview"}
+PRINCIPAL = "iaizdi2vcjdo"
+PRINCIPAL_TOOLS = {
+    "list_service_principals",
+    "get_service_principal",
+    "create_service_principal",
+    "update_service_principal",
+    "disable_service_principal",
+    "enable_service_principal",
+    "delete_service_principal",
+    "assign_service_principal_to_organization",
+    "unassign_service_principal_from_organization",
+    "revoke_service_principal_token",
+}
+ACCOUNT_TOOLS |= PRINCIPAL_TOOLS
 DESTRUCTIVE = {
+    "disable_service_principal",
+    "delete_service_principal",
+    "unassign_service_principal_from_organization",
+    "revoke_service_principal_token",
     "delete_account_group",
     "remove_account_group_member",
     "unassign_group_from_organization",
@@ -255,6 +273,86 @@ CASES = [
         "previews/new-editor/",
         {},
         {"enabled": True},
+    ),
+    (
+        "list_service_principals",
+        {},
+        "GET",
+        "service-principals/",
+        {"page": "1", "page_size": "25"},
+        None,
+    ),
+    (
+        "get_service_principal",
+        {"principal_id": PRINCIPAL},
+        "GET",
+        f"service-principals/{PRINCIPAL}/",
+        {},
+        None,
+    ),
+    (
+        "create_service_principal",
+        {"name": "Deployer"},
+        "POST",
+        "service-principals/",
+        {},
+        {"name": "Deployer", "description": ""},
+    ),
+    (
+        "update_service_principal",
+        {"principal_id": PRINCIPAL, "description": "CI"},
+        "PATCH",
+        f"service-principals/{PRINCIPAL}/",
+        {},
+        {"description": "CI"},
+    ),
+    (
+        "disable_service_principal",
+        {"principal_id": PRINCIPAL},
+        "POST",
+        f"service-principals/{PRINCIPAL}/disable/",
+        {},
+        None,
+    ),
+    (
+        "enable_service_principal",
+        {"principal_id": PRINCIPAL},
+        "POST",
+        f"service-principals/{PRINCIPAL}/enable/",
+        {},
+        None,
+    ),
+    (
+        "delete_service_principal",
+        {"principal_id": PRINCIPAL},
+        "DELETE",
+        f"service-principals/{PRINCIPAL}/",
+        {},
+        None,
+    ),
+    (
+        "assign_service_principal_to_organization",
+        {"principal_id": PRINCIPAL, "organization": ORG, "role": "admin"},
+        "PUT",
+        f"service-principals/{PRINCIPAL}/organizations/{ORG}/",
+        {},
+        {"role": "admin"},
+    ),
+    (
+        "unassign_service_principal_from_organization",
+        {"principal_id": PRINCIPAL, "organization": ORG},
+        "DELETE",
+        f"service-principals/{PRINCIPAL}/organizations/{ORG}/",
+        {},
+        None,
+    ),
+    (
+        "revoke_service_principal_token",
+        {"principal_id": PRINCIPAL, "token_id": GROUP},
+        "DELETE",
+        f"service-principals/{PRINCIPAL}/tokens/{GROUP}/",
+        {},
+        None,
     ),
 ]
 
@@ -496,4 +594,20 @@ async def test_a_group_cannot_be_given_an_admin_role(account_server, bentra):
 async def test_updating_a_group_needs_something_to_change(account_server, bentra):
     with pytest.raises(ToolError, match="name or a description"):
         await account_server.call_tool("update_account_group", {"group_id": GROUP})
+    assert bentra.calls == []
+
+
+async def test_no_tool_issues_a_service_principal_token(account_server):
+    """A new token is shown once, to a person in the console or to a script calling the API
+    on purpose. It never passes through an AI agent's context."""
+    names = {t.name for t in await account_server.list_tools()}
+    assert not {n for n in names if "issue" in n or "rotate" in n}
+
+
+async def test_a_service_principal_cannot_be_made_an_owner(account_server, bentra):
+    with pytest.raises(ToolError):
+        await account_server.call_tool(
+            "assign_service_principal_to_organization",
+            {"principal_id": PRINCIPAL, "organization": ORG, "role": "owner"},
+        )
     assert bentra.calls == []
