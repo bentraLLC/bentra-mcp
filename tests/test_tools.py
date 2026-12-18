@@ -11,6 +11,7 @@ WF = "11111111-1111-1111-1111-111111111111"
 COL = "22222222-2222-2222-2222-222222222222"
 VAR = "33333333-3333-3333-3333-333333333333"
 REQ = "44444444-4444-4444-4444-444444444444"
+COMMENT = "45454545-4545-4545-4545-454545454545"
 RUN = "55555555-5555-5555-5555-555555555555"
 CON = "66666666-6666-6666-6666-666666666666"
 ITEM = "77777777-7777-7777-7777-777777777777"
@@ -242,6 +243,54 @@ CASES = [
     ),
     ("get_request_activity", {"request_id": REQ}, "GET", f"requests/{REQ}/activity/", {}, None),
     ("list_request_comments", {"request_id": REQ}, "GET", f"requests/{REQ}/comments/", {}, None),
+    (
+        "list_request_comments",
+        {"request_id": REQ, "before": COMMENT},
+        "GET",
+        f"requests/{REQ}/comments/",
+        {"before": COMMENT},
+        None,
+    ),
+    (
+        "add_request_comment",
+        {"request_id": REQ, "content": "On it", "parent": COMMENT},
+        "POST",
+        f"requests/{REQ}/comments/",
+        {},
+        {"content": "On it", "parent": COMMENT},
+    ),
+    (
+        "edit_request_comment",
+        {"request_id": REQ, "comment_id": COMMENT, "content": "Fixed"},
+        "PATCH",
+        f"requests/{REQ}/comments/{COMMENT}/",
+        {},
+        {"content": "Fixed"},
+    ),
+    (
+        "delete_request_comment",
+        {"request_id": REQ, "comment_id": COMMENT},
+        "DELETE",
+        f"requests/{REQ}/comments/{COMMENT}/",
+        {},
+        None,
+    ),
+    (
+        "react_to_request_comment",
+        {"request_id": REQ, "comment_id": COMMENT, "emoji": "🚀"},
+        "PUT",
+        f"requests/{REQ}/comments/{COMMENT}/reactions/",
+        {},
+        {"emoji": "🚀"},
+    ),
+    (
+        "react_to_request_comment",
+        {"request_id": REQ, "comment_id": COMMENT, "emoji": "🚀", "remove": True},
+        "DELETE",
+        f"requests/{REQ}/comments/{COMMENT}/reactions/",
+        {},
+        {"emoji": "🚀"},
+    ),
     (
         "add_request_comment",
         {"request_id": REQ, "content": "Need it by Friday"},

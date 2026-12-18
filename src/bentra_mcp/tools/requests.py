@@ -9,6 +9,14 @@ from ..client import BentraClient
 from . import Org, ToolSpec, destructive, read, uid, write
 
 RequestId = Annotated[str, Field(description="Request UUID.")]
+CommentId = Annotated[str, Field(description="Comment id, from list_request_comments.")]
+Reaction = Literal["👍", "❤️", "😂", "🎉", "👀", "🚀", "👎", "😮"]
+
+
+def _comment_url(request_id: str, comment_id: str) -> str:
+    return (
+        f"requests/{uid(request_id, 'request_id')}/comments/{uid(comment_id, 'comment_id')}/"
+    )
 Status = Literal[
     "pending",
     "changes_requested",
@@ -79,22 +87,80 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def get_request_activity(request_id: RequestId, org: Org = None) -> dict[str, Any]:
         """Everything that happened to a request, newest first: status changes, approvals,
-        comments and answer updates."""
+        answer updates and "a comment was added" (with its `comment_id`; the words are in
+        list_request_comments)."""
         return await client.get(org, f"requests/{uid(request_id, 'request_id')}/activity/")
 
-    async def list_request_comments(request_id: RequestId, org: Org = None) -> dict[str, Any]:
-        """Comments people left on a request, oldest first."""
-        return await client.get(org, f"requests/{uid(request_id, 'request_id')}/comments/")
+    async def list_request_comments(
+        request_id: RequestId,
+        before: Annotated[
+            str | None,
+            Field(description="Id of the last thread already read, to get the next page."),
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """The discussion on a request: threads newest first (20 a page, `has_more`), each with
+        its `replies` (oldest first) and `reactions`. `content` is Markdown. A deleted comment
+        that still has replies comes back with `deleted: true` and no text."""
+        params = {"before": uid(before, "before")} if before else {}
+        return await client.get(
+            org, f"requests/{uid(request_id, 'request_id')}/comments/", **params
+        )
 
     async def add_request_comment(
         request_id: RequestId,
-        content: Annotated[str, Field(min_length=1, max_length=5000)],
+        content: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=20000,
+                description="Markdown: **bold**, lists, links, `code`, fenced code blocks with "
+                "a language (hcl, yaml, json, python, javascript, typescript, bash, sql, "
+                "powershell).",
+            ),
+        ],
+        parent: Annotated[
+            str | None,
+            Field(description="Comment id to reply to. The reply joins that comment's thread."),
+        ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Comment on a request you can see. The submitter and approvers see it in Bentra."""
-        return await client.post(
-            org, f"requests/{uid(request_id, 'request_id')}/comments/", {"content": content}
-        )
+        """Comment on a request you can see, or reply to a comment (`parent`). The submitter
+        and approvers see it in Bentra; the people in a thread are emailed about a reply."""
+        body: dict[str, Any] = {"content": content}
+        if parent:
+            body["parent"] = uid(parent, "parent")
+        return await client.post(org, f"requests/{uid(request_id, 'request_id')}/comments/", body)
+
+    async def edit_request_comment(
+        request_id: RequestId,
+        comment_id: CommentId,
+        content: Annotated[str, Field(min_length=1, max_length=20000, description="Markdown.")],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Replace the text of a comment you wrote. It keeps its place and is marked edited."""
+        return await client.patch(org, _comment_url(request_id, comment_id), {"content": content})
+
+    async def delete_request_comment(
+        request_id: RequestId, comment_id: CommentId, org: Org = None
+    ) -> dict[str, Any]:
+        """Delete a comment you wrote (workflow Admins can delete anyone's). Its text is gone
+        for everyone; if it has replies they stay under a "deleted" placeholder."""
+        return await client.delete(org, _comment_url(request_id, comment_id))
+
+    async def react_to_request_comment(
+        request_id: RequestId,
+        comment_id: CommentId,
+        emoji: Reaction,
+        remove: Annotated[bool, Field(description="Take your reaction back.")] = False,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Add (or remove) your emoji reaction on a comment or reply. Returns the comment's
+        reactions with counts."""
+        url = f"{_comment_url(request_id, comment_id)}reactions/"
+        if remove:
+            return await client.delete(org, url, body={"emoji": emoji})
+        return await client.put(org, url, {"emoji": emoji})
 
     async def update_request(
         request_id: RequestId,
@@ -159,6 +225,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(get_request_activity),
         read(list_request_comments),
         write(add_request_comment),
+        write(edit_request_comment, idempotent=True),
+        destructive(delete_request_comment, idempotent=True),
+        write(react_to_request_comment, idempotent=True),
         write(update_request, idempotent=True),
         destructive(cancel_request, idempotent=True),
         destructive(approve_request),

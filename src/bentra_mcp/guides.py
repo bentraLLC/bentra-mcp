@@ -209,7 +209,9 @@ running as soon as they're submitted.
   they're shown to the submitter). Only designated approvers can decide.
 - Held: if the workflow doesn't start runs on approval, an approved request waits; start it
   with start_request (`capabilities.can_start`).
-- Talk: add_request_comment; list_request_comments.
+- Talk: list_request_comments (threads, newest first, with replies and reactions);
+  add_request_comment (Markdown; `parent` to reply); edit_request_comment and
+  delete_request_comment for your own; react_to_request_comment.
 - The run: get_request's `run_id`, then get_run and get_run_logs (pass `after=next_after` to
   page). A failed run's `error_message` and the failing step's logs explain why; rerun
   re-runs it.
