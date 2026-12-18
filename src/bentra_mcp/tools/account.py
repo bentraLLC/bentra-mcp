@@ -414,7 +414,29 @@ def build(client: BentraClient) -> list[ToolSpec]:
             f"/workspaces/{workspace}/",
         )
 
+    async def list_account_previews(account: Account = None) -> dict[str, Any]:
+        """Features in preview that this account may switch on: `key`, `name`,
+        `description`, `stage` (beta or private_preview) and whether each is `enabled`.
+        Empty when Bentra has nothing in preview."""
+        return await client.account_request("GET", account, "previews/")
+
+    async def set_account_preview(
+        key: Annotated[
+            str,
+            Field(description="`key` from list_account_previews.", pattern=r"^[a-z0-9][a-z0-9-]*$"),
+        ],
+        enabled: bool,
+        account: Account = None,
+    ) -> dict[str, Any]:
+        """Switch a preview on or off for every organization on the account. It changes
+        nobody's permissions. Confirm with the user before calling."""
+        return await client.account_request(
+            "PUT", account, f"previews/{key}/", json={"enabled": enabled}
+        )
+
     return [
+        read(list_account_previews),
+        write(set_account_preview, idempotent=True),
         read(list_account_groups),
         read(get_account_group),
         write(create_account_group),

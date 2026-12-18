@@ -59,7 +59,7 @@ GROUP_TOOLS = {
     "assign_group_to_workspace",
     "unassign_group_from_workspace",
 }
-ACCOUNT_TOOLS |= GROUP_TOOLS
+ACCOUNT_TOOLS |= GROUP_TOOLS | {"list_account_previews", "set_account_preview"}
 DESTRUCTIVE = {
     "delete_account_group",
     "remove_account_group_member",
@@ -246,6 +246,15 @@ CASES = [
         f"groups/{GROUP}/organizations/{ORG}/workspaces/default/",
         {},
         None,
+    ),
+    ("list_account_previews", {}, "GET", "previews/", {}, None),
+    (
+        "set_account_preview",
+        {"key": "new-editor", "enabled": True},
+        "PUT",
+        "previews/new-editor/",
+        {},
+        {"enabled": True},
     ),
 ]
 

@@ -37,8 +37,8 @@ token never works on an organization.
 
 | Scope | Lets the agent |
 |---|---|
-| `read:account` | Read the account, its admins, users, invitations, groups, organizations and the account's own audit log |
-| `manage:account` | Make and remove account admins; invite, suspend, reactivate and remove users; assign users to organizations and workspaces; create, change and delete account groups, their members and their organization and workspace assignments; create organizations |
+| `read:account` | Read the account, its admins, users, invitations, groups, organizations, previews and the account's own audit log |
+| `manage:account` | Make and remove account admins; invite, suspend, reactivate and remove users; assign users to organizations and workspaces; create, change and delete account groups, their members and their organization and workspace assignments; create organizations; switch previews on and off |
 
 - **Hosted:** off by default. The agent gets an account token only if you are an account
   admin and tick **Let it administer the account** on the consent page. It stops working
