@@ -72,6 +72,7 @@ def signed_in(subject=GRANT_ID, token="authkit-access-token"):
 @dataclass
 class FakeHostedBentra:
     orgs: list = field(default_factory=lambda: [{"slug": "acme", "name": "Acme"}])
+    accounts: list = field(default_factory=list)  # what the grant may administer
     exchange_status: int = 200
     api_status: int = 200
     refused_orgs: set = field(default_factory=set)  # exchange answers 403 for these
@@ -88,6 +89,18 @@ class FakeHostedBentra:
                 return httpx2.Response(self.exchange_status, json={"error": "no"})
             if path.endswith("organizations/"):
                 return httpx2.Response(200, json={"organizations": self.orgs})
+            if path.endswith("/accounts/"):
+                return httpx2.Response(200, json={"accounts": self.accounts})
+            if path.endswith("account-token/"):
+                if body["account"] not in {a["id"] for a in self.accounts}:
+                    return httpx2.Response(403, json={"error": "not an admin"})
+                return httpx2.Response(
+                    200,
+                    json={
+                        "token": f"bat_delegated-{body['account']}-{len(self.exchanges)}",
+                        "expires_at": "2099-01-01T00:00:00+00:00",
+                    },
+                )
             org = body["organization"]
             if org in self.refused_orgs:
                 return httpx2.Response(403, json={"error": "not a member"})

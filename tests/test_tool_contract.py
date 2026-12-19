@@ -10,6 +10,7 @@ with that org's own token, nothing runs without a sign-in, and errors never leak
 import json
 import re
 from contextlib import nullcontext
+from dataclasses import replace
 
 import anyio
 import httpx2
@@ -18,18 +19,26 @@ from jsonschema import Draft202012Validator
 from mcp import Client
 
 from bentra_mcp.client import BentraClient
-from bentra_mcp.config import Config
+from bentra_mcp.config import TOOLSETS, Config
 from bentra_mcp.credentials import ExchangedCredentials, StaticCredentials
 from bentra_mcp.server import build_server
 
-from .hosted import HTTP_CONFIG, FakeHostedBentra, signed_in
+from .hosted import HTTP_CONFIG as _HTTP_CONFIG
+from .hosted import FakeHostedBentra, signed_in
 from .tool_args import required_arguments, success_arguments, wrong_type
+
+HTTP_CONFIG = replace(_HTTP_CONFIG, toolsets=tuple(t for t in TOOLSETS if t != "account"))
 
 pytestmark = pytest.mark.anyio
 
 TOKEN = "tok_contract_secret_value"
 AUTHKIT_TOKEN = "authkit-access-token-secret"
-STDIO = Config(url="https://bentra.test", transport="stdio", org="acme", token=TOKEN)
+# The account toolset acts on an account, not an organization, with its own token: its
+# contract is checked in test_account_tools.py.
+ORG_TOOLSETS = tuple(t for t in TOOLSETS if t != "account")
+STDIO = Config(
+    url="https://bentra.test", transport="stdio", org="acme", token=TOKEN, toolsets=ORG_TOOLSETS
+)
 API = "/orgs/acme/api/v1/"
 NAME = re.compile(r"^[a-z][a-z0-9_]{2,63}$")
 # Only list_organizations works across orgs; every other tool acts in one org.
