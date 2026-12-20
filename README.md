@@ -107,7 +107,8 @@ permissions.
   register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules),
   `stacks` (Infrastructure stacks: create, change and archive them, queue validate, plan,
   apply, refresh and destroy, read their plans, resources, outputs and state version history,
-  their variables and attached collections, and the organization's state backends; a plan
+  their variables, attached collections and cloud identities (secretless sign-in: Bentra-issued
+  OIDC tokens or the runner's own identity), and the organization's state backends; a plan
   waiting for approval is approved with `approve_run`; no tool downloads or rolls back state),
   `account` (the account console, Enterprise, account admins only: `list_accounts`,
   `get_account`, the account's admins, its identity configuration (single sign-on, directory, domains, each
