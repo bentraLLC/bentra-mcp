@@ -2,6 +2,7 @@
 that org's token from the credentials, and turns HTTP failures into ToolErrors that tell the
 model (and the user) what went wrong. Tokens never appear in any message."""
 
+import math
 import re
 from importlib.metadata import version
 from typing import Any
@@ -26,6 +27,40 @@ def _detail(response: httpx2.Response) -> str:
             if body.get(key):
                 return str(body[key])
     return str(body)[:300]
+
+
+def _retry_seconds(value: object) -> int | None:
+    """A wait from Bentra (the Retry-After header or the body's `retry_after`) as whole
+    seconds, or None when it is missing or not a positive number."""
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        return None
+    return math.ceil(seconds) if 0 < seconds < math.inf else None
+
+
+def _rate_limited(response: httpx2.Response) -> ToolError:
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    body = body if isinstance(body, dict) else {}
+    message = body.get("error")
+    reached = (
+        f"Bentra's rate limit was reached: {message.strip()}"
+        if isinstance(message, str) and message.strip()
+        else "Bentra's rate limit was reached."
+    )
+    seconds = _retry_seconds(response.headers.get("Retry-After")) or _retry_seconds(
+        body.get("retry_after")
+    )
+    if seconds is None:
+        wait = "a moment"
+    else:
+        wait = f"{seconds} second{'' if seconds == 1 else 's'}"
+    return ToolError(f"{reached} Wait {wait} before retrying, not sooner.")
 
 
 _UNSAFE_PATH = re.compile(r"[?#%\\]|//")
@@ -63,6 +98,8 @@ def error_for(response: httpx2.Response) -> ToolError:
         return ToolError(f"Conflict: {detail}")
     if status in (400, 422):
         return ToolError(f"Bentra rejected the request: {detail}")
+    if status == 429:
+        return _rate_limited(response)
     if status == 502:
         return ToolError(f"A service Bentra depends on failed: {detail}")
     return ToolError(f"Bentra returned an unexpected error (HTTP {status}). Try again later.")
