@@ -18,6 +18,8 @@ VAR = "8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"
 COL = "9c3d4e5f-6a7b-4c8d-ae9f-1a2b3c4d5e6f"
 POOL = "ad4e5f6a-7b8c-4d9e-bfa0-2b3c4d5e6f70"
 BACKEND = "be5f6a7b-8c9d-4eaf-80b1-3c4d5e6f7081"
+TENANT = "c0ffee00-0000-4000-8000-000000000001"
+CLIENT = "c0ffee00-0000-4000-8000-000000000002"
 PAGE = {"page": "1", "page_size": "25"}
 PAGE_100 = {"page": "1", "page_size": "100"}
 
@@ -211,6 +213,56 @@ CASES = [
         {},
         None,
     ),
+    (
+        "list_stack_identities",
+        {"stack_id": STACK},
+        "GET",
+        f"stacks/{STACK}/identities/",
+        {"page_size": "100"},
+        None,
+    ),
+    (
+        "set_stack_identity",
+        {
+            "stack_id": STACK,
+            "cloud": "azure",
+            "config": {"tenant_id": TENANT, "client_id": CLIENT},
+        },
+        "PUT",
+        f"stacks/{STACK}/identities/azure/",
+        {},
+        {"mode": "bentra", "config": {"tenant_id": TENANT, "client_id": CLIENT}},
+    ),
+    (
+        "set_stack_identity",
+        {
+            "stack_id": STACK,
+            "cloud": "oidc",
+            "mode": "bentra",
+            "config": {"env": "VAULT_JWT"},
+            "audience": "vault",
+        },
+        "PUT",
+        f"stacks/{STACK}/identities/oidc/",
+        {},
+        {"mode": "bentra", "config": {"env": "VAULT_JWT"}, "audience": "vault"},
+    ),
+    (
+        "set_stack_identity",
+        {"stack_id": STACK, "cloud": "aws", "mode": "runner", "config": {}},
+        "PUT",
+        f"stacks/{STACK}/identities/aws/",
+        {},
+        {"mode": "runner", "config": {}},
+    ),
+    (
+        "remove_stack_identity",
+        {"stack_id": STACK, "cloud": "gcp"},
+        "DELETE",
+        f"stacks/{STACK}/identities/gcp/",
+        {},
+        None,
+    ),
     ("list_state_backends", {}, "GET", "state-backends/", PAGE_100, None),
     (
         "list_state_backends",
@@ -318,13 +370,14 @@ async def test_bad_ids_never_reach_the_url(server, bentra):
 async def test_stacks_toolset(config, client):
     server = build_server(replace(config, toolsets=("stacks",)), client)
     tools = {t.name: t for t in await server.list_tools()}
-    assert len(tools) == 25  # 24 stack tools and list_organizations
+    assert len(tools) == 28  # 27 stack tools and list_organizations
     for name in (
         "archive_stack",
         "run_stack_operation",
         "delete_stack_variable",
         "detach_stack_collection",
         "delete_state_backend",
+        "remove_stack_identity",
     ):
         assert tools[name].annotations.destructive_hint is True, name
     for name in ("create_stack", "set_stack_variable", "attach_stack_collection"):
@@ -347,3 +400,24 @@ async def test_infrastructure_guide(server):
     for expected in ("approve_run", "run_stack_operation", "attach_stack_collection"):
         assert expected in text
     assert "bentra://guides/infrastructure" in server.instructions
+
+
+async def test_identity_cloud_is_a_fixed_choice(server, bentra):
+    with pytest.raises(ToolError):
+        await server.call_tool(
+            "set_stack_identity", {"stack_id": STACK, "cloud": "../state", "config": {}}
+        )
+    with pytest.raises(ToolError):
+        await server.call_tool("remove_stack_identity", {"stack_id": STACK, "cloud": "azure/x"})
+    assert bentra.calls == []
+
+
+async def test_identity_tool_says_identifiers_only(server):
+    tools = {t.name: t for t in await server.list_tools()}
+    description = tools["set_stack_identity"].description
+    assert "never a secret" in description
+    schema = str(tools["set_stack_identity"].input_schema)
+    for setting in ("tenant_id", "role_arn", "workload_identity_provider", "env"):
+        assert setting in schema
+    guide = list(await server.read_resource("bentra://guides/infrastructure"))[0].content
+    assert "set_stack_identity" in guide and "operation:<plan|apply>" in guide

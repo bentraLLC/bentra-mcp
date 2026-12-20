@@ -502,13 +502,30 @@ stack runs the published version that was active when it was created.
   versions that state.
 
 ## 4. Credentials: secretless first
-A state backend holds settings only: Bentra refuses keys, passwords, access keys, SAS tokens
-and client secrets. The engine signs in to the cloud from the runner:
-- preferred: the runner's own workload or managed identity, so no secret exists anywhere;
-- otherwise: a variable collection the user fills in Bentra (e.g. `ARM_CLIENT_ID`, ...),
-  attached with attach_stack_collection. Never ask the user to paste a secret into chat.
-Stack variables (set_stack_variable): `terraform` (input variables) or `env` (the engine's
-environment); a secret value is write-only and never shown.
+Give the stack a cloud identity (set_stack_identity; list_stack_identities,
+remove_stack_identity). It holds identifiers only, never a secret:
+- azure: `tenant_id`, `client_id`, `subscription_id`
+- aws: `role_arn`, `session_name`, `region`
+- gcp: `workload_identity_provider`, `service_account`
+- oidc (anything else that accepts an OIDC token): `audience`, `env`
+
+Two modes:
+- `bentra` (default): Bentra is an OIDC issuer and gives each run a 10-minute token; the
+  runner exchanges it with the cloud for the cloud's own short-lived credentials. The user
+  creates the trust once in the cloud: issuer `https://app.bentralabs.com` (hosted; a
+  self-hosted Bentra's own URL), the cloud's audience, and the stack's exact subject
+  `org:<org>:workspace:<workspace>:stack:<stack slug>:operation:<plan|apply>`. Never trust
+  the issuer alone.
+- `runner`: the runner's own managed or workload identity (AKS workload identity, an Azure
+  managed identity, EKS IRSA / Pod Identity, an EC2 instance profile, GKE workload
+  identity). Bentra issues nothing; every stack routed to that runner pool can use it.
+
+A state backend also holds settings only: Bentra refuses keys, passwords, access keys, SAS
+tokens and client secrets; the engine reaches it with the same identity. A client secret
+in a variable collection attached to the stack (attach_stack_collection) also works but is
+not recommended (long-lived, rotated by hand). Never ask the user to paste a secret into
+chat. Stack variables (set_stack_variable): `terraform` (input variables) or `env` (the
+engine's environment); a secret value is write-only and never shown.
 
 ## 5. Operate it
 run_stack_operation(stack_id, operation):

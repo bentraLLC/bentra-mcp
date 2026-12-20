@@ -33,6 +33,10 @@ Category = Annotated[
     ),
 ]
 BackendType = Literal["azurerm", "s3", "gcs"]
+Cloud = Annotated[
+    Literal["azure", "aws", "gcp", "oidc"],
+    Field(description="azure, aws, gcp, or oidc (the bare token, for anything else)."),
+]
 Tags = Annotated[
     list[Annotated[str, Field(min_length=1, max_length=192)]],
     Field(
@@ -51,8 +55,8 @@ BackendConfig = Annotated[
 ]
 CHAT_SAFETY_NOTE = (
     "Never ask the user to paste a secret into chat: for credentials prefer attaching a "
-    "variable collection the user fills in Bentra (attach_stack_collection), or the runner's "
-    "own cloud identity. A secret value is write-only and never returned."
+    "variable collection the user fills in Bentra (attach_stack_collection), or a cloud "
+    "identity (set_stack_identity). A secret value is write-only and never returned."
 )
 
 
@@ -406,6 +410,59 @@ def build(client: BentraClient) -> list[ToolSpec]:
             org, f"{stack(stack_id)}collections/{uid(collection_id, 'collection_id')}/"
         )
 
+    # -- cloud identities ----------------------------------------------------------------
+
+    async def list_stack_identities(stack_id: StackId, org: Org = None) -> dict[str, Any]:
+        """How the stack's runs sign in to each cloud, by cloud: `mode`, `audience` and the
+        `config` identifiers. None of it is secret."""
+        return await client.get(org, stack(stack_id) + "identities/", page_size=100)
+
+    async def set_stack_identity(
+        stack_id: StackId,
+        cloud: Cloud,
+        config: Annotated[
+            dict[str, str],
+            Field(
+                description="The whole set of settings (replaces it; nothing is merged). "
+                "azure: tenant_id, client_id (required), subscription_id. aws: role_arn "
+                "(required), session_name, region. gcp: workload_identity_provider (required), "
+                "service_account. oidc: audience (required), env (the variable the runner "
+                "exports the token as). Mode runner: all optional hints."
+            ),
+        ],
+        mode: Annotated[
+            Literal["bentra", "runner"],
+            Field(
+                description="bentra: each run gets a 10-minute Bentra-issued OIDC token that "
+                "the runner exchanges with the cloud (the cloud trusts Bentra's issuer for "
+                "this stack). runner: the runner's own managed or workload identity; Bentra "
+                "issues nothing (not for oidc)."
+            ),
+        ] = "bentra",
+        audience: Annotated[
+            str | None,
+            Field(max_length=255, description="Replace the cloud's default audience."),
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Create or replace the stack's identity for one cloud, so its runs sign in with no
+        stored secret. Only identifiers go here (tenant, client and subscription ids, a role
+        ARN, a provider path): never a secret, key, password or token (refused with
+        `credential_not_allowed`). In mode bentra the user must also create the trust in the
+        cloud for the stack's subject `org:<org>:workspace:<workspace>:stack:<stack
+        slug>:operation:<plan|apply>`; see bentra://guides/infrastructure."""
+        body: dict[str, Any] = {"mode": mode, "config": config}
+        if audience:
+            body["audience"] = audience
+        return await client.put(org, f"{stack(stack_id)}identities/{cloud}/", body)
+
+    async def remove_stack_identity(
+        stack_id: StackId, cloud: Cloud, org: Org = None
+    ) -> dict[str, Any]:
+        """Remove the stack's identity for one cloud: its next runs no longer sign in that way
+        and may fail. Also remove the trust in the cloud when the stack is retired."""
+        return await client.delete(org, f"{stack(stack_id)}identities/{cloud}/")
+
     # -- state backends ------------------------------------------------------------------
 
     async def list_state_backends(
@@ -494,6 +551,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(list_stack_collections),
         write(attach_stack_collection),
         destructive(detach_stack_collection, idempotent=True),
+        read(list_stack_identities),
+        write(set_stack_identity, idempotent=True),
+        destructive(remove_stack_identity, idempotent=True),
         read(list_state_backends),
         read(get_state_backend),
         write(create_state_backend),
