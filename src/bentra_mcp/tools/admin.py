@@ -66,8 +66,11 @@ def build(client: BentraClient) -> list[ToolSpec]:
         `users` are platform users (owners, admins, members); `requesters` are portal-only
         people, on Business and Enterprise. A null limit is unlimited, 0 is not included.
         Runs per month are never limited; `max_concurrent_runs` is how many execute at once,
-        and the rest wait in the queue. Admins also see the license key. Billing is managed in
-        Bentra (Settings > Billing), not here."""
+        and the rest wait in the queue. API calls are limited per token per hour
+        (`api_token_requests_per_hour`) with a per-minute burst cap
+        (`api_token_burst_per_minute`), and per organization per hour
+        (`api_org_requests_per_hour`). Admins also see the license key. Billing is managed
+        in Bentra (Settings > Billing), not here."""
         plan = await client.get(org, "plan/")
         return {key: value for key, value in plan.items() if key != "subscription"}
 
