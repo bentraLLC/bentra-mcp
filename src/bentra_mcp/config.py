@@ -25,6 +25,7 @@ TOOLSETS = (
     "admin",
     "audit",
     "modules",
+    "stacks",
     "account",
 )
 ORG_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
