@@ -122,7 +122,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
     ) -> dict[str, Any]:
         """Give a user or group a role on the workflow (editor: everything except assigning
         roles; admin: everything). Everyone in the workspace can already view and submit, so
-        there is no view role. The user or group must be in the workflow's workspace."""
+        there is no view role. The user or group must be in the workflow's workspace. A
+        group has one role on a workflow: granting it another one changes it (`changed` in
+        the reply). A user can hold both roles."""
         body = {**_one_of(user, group), "role": role}
         return await client.post(org, path(workflow_id, "permissions/"), body)
 

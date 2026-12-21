@@ -49,6 +49,7 @@ read -ra apps <<<"$APPS"
 baseline=()   # per app, the image it ran before
 updated=()    # indexes of apps this run changed
 job_baseline=""
+baseline_release=""  # what /healthz named before this run ("" when it didn't answer)
 
 log() { echo "$*" >&2; }
 summary() { if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "$*" >>"$GITHUB_STEP_SUMMARY"; fi; }
@@ -120,13 +121,19 @@ replicas_ok() {
   fi
 }
 
-# One check. new: /healthz names EXPECTED (traffic reached the new revision). old: it names
-# anything else (traffic is back on the previous build).
+# The build the first app names now, for the rollback's health check.
+current_release() {
+  "$CURL" -fsS --max-time 10 -A bentra-deploy "$HEALTH_URL/healthz" | jq -r --arg f "$HEALTH_FIELD" '.[$f] // ""'
+}
+
+# One check. new: /healthz names EXPECTED (traffic reached the new revision). old: it names the
+# build recorded before the rollout (the same one when a running version is deployed again), or
+# anything but EXPECTED when that couldn't be read.
 healthy_once() {
   local mode=$1 body ready
   body=$("$CURL" -fsS --max-time 10 -A bentra-deploy "$HEALTH_URL/healthz") || { log "  healthz: no answer"; return 1; }
-  if ! jq -e --arg f "$HEALTH_FIELD" --arg v "$EXPECTED" --arg m "$mode" \
-    '.status == "ok" and (if $m == "new" then .[$f] == $v else .[$f] != $v end)' <<<"$body" >/dev/null; then
+  if ! jq -e --arg f "$HEALTH_FIELD" --arg v "$EXPECTED" --arg m "$mode" --arg b "$baseline_release" \
+    '.status == "ok" and (if $m == "new" then .[$f] == $v elif $b != "" then .[$f] == $b else .[$f] != $v end)' <<<"$body" >/dev/null; then
     log "  healthz: $body"
     return 1
   fi
@@ -162,10 +169,17 @@ show_logs() {
   echo "::endgroup::" >&2
 }
 
+# Called from an `if`, where bash ignores `set -e`: every step that must succeed says so.
 run_migrate() {
-  local execution status deadline
-  az_ containerapp job update -n "$MIGRATE_JOB" -g "$RESOURCE_GROUP" --image "$IMAGE" >/dev/null
-  execution=$(az_ containerapp job start -n "$MIGRATE_JOB" -g "$RESOURCE_GROUP" --query name -o tsv)
+  local execution status deadline image
+  az_ containerapp job update -n "$MIGRATE_JOB" -g "$RESOURCE_GROUP" --image "$IMAGE" >/dev/null || return 1
+  image=$(job_image "$MIGRATE_JOB") || return 1
+  if [ "$image" != "$IMAGE" ]; then
+    log "::error::$MIGRATE_JOB still runs $image: not started"
+    return 1
+  fi
+  execution=$(az_ containerapp job start -n "$MIGRATE_JOB" -g "$RESOURCE_GROUP" --query name -o tsv) || return 1
+  [ -n "$execution" ] || { log "::error::$MIGRATE_JOB did not start"; return 1; }
   log "$MIGRATE_JOB: execution $execution"
   deadline=$(($(now) + JOB_TIMEOUT))
   while :; do
@@ -230,6 +244,7 @@ for i in "${!apps[@]}"; do
   summary "| ${apps[$i]} before | \`${baseline[$i]}\` |"
 done
 output baseline "${baseline[0]}"
+baseline_release=$(current_release) || baseline_release=""
 
 if [ -n "$MIGRATE_JOB" ]; then
   job_baseline=$(job_image "$MIGRATE_JOB")
