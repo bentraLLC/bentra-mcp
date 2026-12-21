@@ -96,6 +96,15 @@ CASES = [
         {},
         {"yaml": "name: x", "acknowledge_invalid": False, "branch_name": "bentra/form"},
     ),
+    ("get_workflow_file", {"workflow_id": WF}, "GET", f"workflows/{WF}/workflow-file/", {}, None),
+    (
+        "update_workflow_file",
+        {"workflow_id": WF, "yaml": "steps: []", "commit_message": "Edit steps"},
+        "PUT",
+        f"workflows/{WF}/workflow-file/",
+        {},
+        {"yaml": "steps: []", "acknowledge_invalid": False, "commit_message": "Edit steps"},
+    ),
     ("list_files", {"workflow_id": WF}, "GET", f"workflows/{WF}/files/", {}, None),
     (
         "read_file",

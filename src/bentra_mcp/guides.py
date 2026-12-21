@@ -48,6 +48,8 @@ Each form field `id` reaches the steps as an UPPER_CASE environment variable. Re
 `bentra://schemas/form` before writing form.yml. get_form / update_form read and change the
 form: Bentra-stored workflows save the draft (then publish_version); repo-backed ones get a
 pull request against the tracked branch, which someone must merge.
+get_workflow_file / update_workflow_file do the same for a repo-backed workflow's
+workflow.yml (a pull request); Bentra-stored ones change it with update_file.
 
 ### GitHub Actions steps
 A step can trigger a GitHub Actions workflow instead of running bash. It passes only when the
