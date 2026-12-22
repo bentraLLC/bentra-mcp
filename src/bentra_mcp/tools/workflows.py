@@ -342,9 +342,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def get_workflow_file(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """A workflow's workflow.yml: the draft for Bentra-stored workflows, or the published
         version (with its path in the repository) for repo-backed ones."""
-        return await client.get(
-            org, f"workflows/{uid(workflow_id, 'workflow_id')}/workflow-file/"
-        )
+        return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/workflow-file/")
 
     async def update_workflow_file(
         workflow_id: WorkflowId,
