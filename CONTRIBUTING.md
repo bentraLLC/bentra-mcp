@@ -27,6 +27,10 @@ npx @modelcontextprotocol/inspector uv run bentra-mcp   # try it interactively
 `BENTRA_API_TOKEN` set). The container suite and releases are described in
 [docs/RELEASING.md](docs/RELEASING.md).
 
+`scripts/run-local.sh` runs the HTTP server from your checkout on `http://localhost:8001/mcp`
+against a Bentra on `http://localhost:8000`, with AuthKit sign-in like the hosted server. Put
+`BENTRA_MCP_SERVICE_TOKEN` and `AUTHKIT_DOMAIN` in a `.env` at the repository root (gitignored).
+
 ## Pull requests
 
 - One change per pull request, with tests. A new tool needs a contract test entry

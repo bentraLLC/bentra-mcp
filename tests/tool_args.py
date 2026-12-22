@@ -43,6 +43,13 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "add_group_member": {"users": ["member@bentra.test"]},
     "remove_group_member": {"user": "member@bentra.test"},
     "update_module_source": {"ref": "main"},
+    "update_stack": {"name": "Renamed"},
+    "update_stack_variable": {"hcl": True},
+    "update_state_backend": {"name": "Renamed"},
+    "set_stack_identity": {
+        "cloud": "aws",
+        "config": {"role_arn": "arn:aws:iam::123456789012:role/x"},
+    },
 }
 
 

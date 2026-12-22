@@ -1,0 +1,423 @@
+"""Stack and state backend tools call the right endpoints, mark destructive calls, never return
+a secret variable's value, and offer no way to download or roll back state."""
+
+from dataclasses import replace
+
+import pytest
+from mcp.server.mcpserver.exceptions import ToolError
+
+from bentra_mcp.server import build_server
+
+pytestmark = pytest.mark.anyio
+
+API = "/orgs/acme/api/v1/"
+STACK = "5c0e6a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6"
+WF = "0b8f7d3c-1a2b-4c5d-8e9f-a0b1c2d3e4f5"
+PLAN = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+VAR = "8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"
+COL = "9c3d4e5f-6a7b-4c8d-ae9f-1a2b3c4d5e6f"
+POOL = "ad4e5f6a-7b8c-4d9e-bfa0-2b3c4d5e6f70"
+BACKEND = "be5f6a7b-8c9d-4eaf-80b1-3c4d5e6f7081"
+TENANT = "c0ffee00-0000-4000-8000-000000000001"
+CLIENT = "c0ffee00-0000-4000-8000-000000000002"
+PAGE = {"page": "1", "page_size": "25"}
+PAGE_100 = {"page": "1", "page_size": "100"}
+
+CASES = [
+    # tool, arguments, method, path, query, json body
+    ("list_stacks", {}, "GET", "stacks/", PAGE, None),
+    (
+        "list_stacks",
+        {
+            "status": "applied",
+            "workflow_id": WF,
+            "workspace": "platform",
+            "query": "net",
+            "page": 2,
+            "page_size": 10,
+        },
+        "GET",
+        "stacks/",
+        {
+            "status": "applied",
+            "workflow": WF,
+            "workspace": "platform",
+            "q": "net",
+            "page": "2",
+            "page_size": "10",
+        },
+        None,
+    ),
+    ("get_stack", {"stack_id": STACK}, "GET", f"stacks/{STACK}/", {}, None),
+    (
+        "create_stack",
+        {"workflow_id": WF, "name": "network-dev"},
+        "POST",
+        "stacks/",
+        {},
+        {
+            "workflow_id": WF,
+            "name": "network-dev",
+            "description": "",
+            "tags": [],
+            "variables": [],
+            "collections": [],
+        },
+    ),
+    (
+        "create_stack",
+        {
+            "workflow_id": WF,
+            "name": "network-prod",
+            "description": "Prod network",
+            "tags": ["env:prod"],
+            "variables": [{"key": "region", "value": "westeurope"}],
+            "state_backend": "prod-state",
+            "state_key": "network/prod.tfstate",
+            "collections": [COL],
+        },
+        "POST",
+        "stacks/",
+        {},
+        {
+            "workflow_id": WF,
+            "name": "network-prod",
+            "description": "Prod network",
+            "tags": ["env:prod"],
+            "variables": [
+                {
+                    "key": "region",
+                    "value": "westeurope",
+                    "category": "terraform",
+                    "is_secret": False,
+                    "hcl": False,
+                }
+            ],
+            "state_backend": "prod-state",
+            "state_key": "network/prod.tfstate",
+            "collections": [COL],
+        },
+    ),
+    (
+        "update_stack",
+        {"stack_id": STACK, "tags": [], "runner_pool_id": POOL, "auto_apply": "on"},
+        "PATCH",
+        f"stacks/{STACK}/",
+        {},
+        {"tags": [], "runner_pool": POOL, "auto_apply": True},
+    ),
+    (
+        "update_stack",
+        {"stack_id": STACK, "use_workflow_runner_pool": True, "auto_apply": "workflow"},
+        "PATCH",
+        f"stacks/{STACK}/",
+        {},
+        {"runner_pool": None, "auto_apply": None},
+    ),
+    ("archive_stack", {"stack_id": STACK}, "POST", f"stacks/{STACK}/archive/", {}, {}),
+    (
+        "run_stack_operation",
+        {"stack_id": STACK, "operation": "destroy"},
+        "POST",
+        f"stacks/{STACK}/operations/",
+        {},
+        {"operation": "destroy"},
+    ),
+    ("list_stack_runs", {"stack_id": STACK}, "GET", f"stacks/{STACK}/runs/", PAGE, None),
+    (
+        "list_stack_plans",
+        {"stack_id": STACK, "status": "pending"},
+        "GET",
+        f"stacks/{STACK}/plans/",
+        {**PAGE, "status": "pending"},
+        None,
+    ),
+    (
+        "get_stack_plan",
+        {"stack_id": STACK, "plan_id": PLAN},
+        "GET",
+        f"stacks/{STACK}/plans/{PLAN}/",
+        {},
+        None,
+    ),
+    (
+        "list_stack_resources",
+        {"stack_id": STACK, "query": "azurerm_"},
+        "GET",
+        f"stacks/{STACK}/resources/",
+        {**PAGE_100, "q": "azurerm_"},
+        None,
+    ),
+    ("list_stack_outputs", {"stack_id": STACK}, "GET", f"stacks/{STACK}/outputs/", PAGE_100, None),
+    (
+        "list_stack_state_versions",
+        {"stack_id": STACK},
+        "GET",
+        f"stacks/{STACK}/state/versions/",
+        PAGE,
+        None,
+    ),
+    (
+        "list_stack_variables",
+        {"stack_id": STACK},
+        "GET",
+        f"stacks/{STACK}/variables/",
+        PAGE_100,
+        None,
+    ),
+    (
+        "set_stack_variable",
+        {"stack_id": STACK, "key": "TF_LOG", "value": "INFO", "category": "env"},
+        "POST",
+        f"stacks/{STACK}/variables/",
+        {},
+        {"key": "TF_LOG", "value": "INFO", "category": "env", "is_secret": False, "hcl": False},
+    ),
+    (
+        "update_stack_variable",
+        {"stack_id": STACK, "variable_id": VAR, "value": "{ size = 2 }", "hcl": True},
+        "PATCH",
+        f"stacks/{STACK}/variables/{VAR}/",
+        {},
+        {"value": "{ size = 2 }", "hcl": True},
+    ),
+    (
+        "delete_stack_variable",
+        {"stack_id": STACK, "variable_id": VAR},
+        "DELETE",
+        f"stacks/{STACK}/variables/{VAR}/",
+        {},
+        None,
+    ),
+    (
+        "list_stack_collections",
+        {"stack_id": STACK},
+        "GET",
+        f"stacks/{STACK}/collections/",
+        {"page_size": "100"},
+        None,
+    ),
+    (
+        "attach_stack_collection",
+        {"stack_id": STACK, "collection_id": COL},
+        "POST",
+        f"stacks/{STACK}/collections/",
+        {},
+        {"collection_id": COL},
+    ),
+    (
+        "detach_stack_collection",
+        {"stack_id": STACK, "collection_id": COL},
+        "DELETE",
+        f"stacks/{STACK}/collections/{COL}/",
+        {},
+        None,
+    ),
+    (
+        "list_stack_identities",
+        {"stack_id": STACK},
+        "GET",
+        f"stacks/{STACK}/identities/",
+        {"page_size": "100"},
+        None,
+    ),
+    (
+        "set_stack_identity",
+        {
+            "stack_id": STACK,
+            "cloud": "azure",
+            "config": {"tenant_id": TENANT, "client_id": CLIENT},
+        },
+        "PUT",
+        f"stacks/{STACK}/identities/azure/",
+        {},
+        {"mode": "bentra", "config": {"tenant_id": TENANT, "client_id": CLIENT}},
+    ),
+    (
+        "set_stack_identity",
+        {
+            "stack_id": STACK,
+            "cloud": "oidc",
+            "mode": "bentra",
+            "config": {"env": "VAULT_JWT"},
+            "audience": "vault",
+        },
+        "PUT",
+        f"stacks/{STACK}/identities/oidc/",
+        {},
+        {"mode": "bentra", "config": {"env": "VAULT_JWT"}, "audience": "vault"},
+    ),
+    (
+        "set_stack_identity",
+        {"stack_id": STACK, "cloud": "aws", "mode": "runner", "config": {}},
+        "PUT",
+        f"stacks/{STACK}/identities/aws/",
+        {},
+        {"mode": "runner", "config": {}},
+    ),
+    (
+        "remove_stack_identity",
+        {"stack_id": STACK, "cloud": "gcp"},
+        "DELETE",
+        f"stacks/{STACK}/identities/gcp/",
+        {},
+        None,
+    ),
+    ("list_state_backends", {}, "GET", "state-backends/", PAGE_100, None),
+    (
+        "list_state_backends",
+        {"query": "prod", "backend_type": "s3"},
+        "GET",
+        "state-backends/",
+        {**PAGE_100, "q": "prod", "type": "s3"},
+        None,
+    ),
+    ("get_state_backend", {"backend_id": BACKEND}, "GET", f"state-backends/{BACKEND}/", {}, None),
+    (
+        "create_state_backend",
+        {
+            "name": "prod-state",
+            "backend_type": "s3",
+            "config": {"bucket": "tf-state", "region": "eu-west-1", "use_lockfile": True},
+        },
+        "POST",
+        "state-backends/",
+        {},
+        {
+            "name": "prod-state",
+            "type": "s3",
+            "config": {"bucket": "tf-state", "region": "eu-west-1", "use_lockfile": True},
+        },
+    ),
+    (
+        "update_state_backend",
+        {"backend_id": BACKEND, "config": {"bucket": "tf-state", "region": "eu-west-1"}},
+        "PATCH",
+        f"state-backends/{BACKEND}/",
+        {},
+        {"config": {"bucket": "tf-state", "region": "eu-west-1"}},
+    ),
+    (
+        "delete_state_backend",
+        {"backend_id": BACKEND},
+        "DELETE",
+        f"state-backends/{BACKEND}/",
+        {},
+        None,
+    ),
+]
+
+
+@pytest.mark.parametrize(("tool", "arguments", "method", "path", "query", "body"), CASES)
+async def test_tool_calls_endpoint(server, bentra, tool, arguments, method, path, query, body):
+    bentra.body = {"id": STACK}
+    result = await server.call_tool(tool, arguments)
+    assert not result.is_error, result
+    request = bentra.last
+    assert request.method == method
+    assert request.url.path == API + path
+    assert dict(request.url.params) == query
+    if body is not None:
+        assert bentra.last_json() == body
+
+
+async def test_list_stacks_repeats_the_tag_filter(server, bentra):
+    bentra.body = {"results": []}
+    await server.call_tool("list_stacks", {"tags": ["env:prod", "team:net"]})
+    assert bentra.last.url.params.get_list("tag") == ["env:prod", "team:net"]
+
+
+async def test_secret_values_never_appear_in_tool_output(server, bentra):
+    secret = "s3cr3t-value-from-a-misbehaving-server"
+    row = {"id": VAR, "key": "ARM_CLIENT_SECRET", "is_secret": True, "value": secret}
+    plain = {"id": VAR, "key": "region", "is_secret": False, "value": "westeurope"}
+    bentra.body = {"count": 2, "results": [row, plain]}
+    result = await server.call_tool("list_stack_variables", {"stack_id": STACK})
+    assert secret not in result.content[0].text
+    assert "westeurope" in result.content[0].text
+    bentra.body = row
+    for tool, arguments in (
+        ("set_stack_variable", {"key": "K", "value": secret, "is_secret": True}),
+        ("update_stack_variable", {"variable_id": VAR, "value": secret}),
+    ):
+        result = await server.call_tool(tool, {"stack_id": STACK, **arguments})
+        assert secret not in result.content[0].text
+
+
+async def test_changes_need_something_to_change(server, bentra):
+    for tool, arguments in (
+        ("update_stack", {"stack_id": STACK}),
+        ("update_stack_variable", {"stack_id": STACK, "variable_id": VAR}),
+        ("update_state_backend", {"backend_id": BACKEND}),
+    ):
+        with pytest.raises(ToolError, match="at least one"):
+            await server.call_tool(tool, arguments)
+    assert bentra.calls == []
+
+
+async def test_bad_ids_never_reach_the_url(server, bentra):
+    for tool, arguments in (
+        ("get_stack", {"stack_id": "../state-backends"}),
+        ("get_stack_plan", {"stack_id": STACK, "plan_id": "../../state/rollback"}),
+        ("delete_state_backend", {"backend_id": "x"}),
+        ("create_stack", {"workflow_id": WF, "name": "n", "collections": ["nope"]}),
+    ):
+        with pytest.raises(ToolError, match="must be a UUID"):
+            await server.call_tool(tool, arguments)
+    assert bentra.calls == []
+
+
+async def test_stacks_toolset(config, client):
+    server = build_server(replace(config, toolsets=("stacks",)), client)
+    tools = {t.name: t for t in await server.list_tools()}
+    assert len(tools) == 28  # 27 stack tools and list_organizations
+    for name in (
+        "archive_stack",
+        "run_stack_operation",
+        "delete_stack_variable",
+        "detach_stack_collection",
+        "delete_state_backend",
+        "remove_stack_identity",
+    ):
+        assert tools[name].annotations.destructive_hint is True, name
+    for name in ("create_stack", "set_stack_variable", "attach_stack_collection"):
+        assert tools[name].annotations.destructive_hint is False, name
+    # State holds secrets in plaintext: an agent can never download or roll it back.
+    assert not any("download" in name or "rollback" in name for name in tools)
+    assert not any("approve" in name for name in tools)  # plans are approved with approve_run
+    assert "approve_run" in tools["run_stack_operation"].description
+    assert "never pass" in tools["create_state_backend"].description.lower()
+    assert "paste a secret" in str(tools["set_stack_variable"].input_schema)
+    read_only = build_server(replace(config, toolsets=("stacks",), read_only=True), client)
+    read_tools = {t.name for t in await read_only.list_tools()}
+    assert {"list_stacks", "get_stack_plan", "list_state_backends"} <= read_tools
+    assert "run_stack_operation" not in read_tools
+
+
+async def test_infrastructure_guide(server):
+    contents = list(await server.read_resource("bentra://guides/infrastructure"))
+    text = contents[0].content
+    for expected in ("approve_run", "run_stack_operation", "attach_stack_collection"):
+        assert expected in text
+    assert "bentra://guides/infrastructure" in server.instructions
+
+
+async def test_identity_cloud_is_a_fixed_choice(server, bentra):
+    with pytest.raises(ToolError):
+        await server.call_tool(
+            "set_stack_identity", {"stack_id": STACK, "cloud": "../state", "config": {}}
+        )
+    with pytest.raises(ToolError):
+        await server.call_tool("remove_stack_identity", {"stack_id": STACK, "cloud": "azure/x"})
+    assert bentra.calls == []
+
+
+async def test_identity_tool_says_identifiers_only(server):
+    tools = {t.name: t for t in await server.list_tools()}
+    description = tools["set_stack_identity"].description
+    assert "never a secret" in description
+    schema = str(tools["set_stack_identity"].input_schema)
+    for setting in ("tenant_id", "role_arn", "workload_identity_provider", "env"):
+        assert setting in schema
+    guide = list(await server.read_resource("bentra://guides/infrastructure"))[0].content
+    assert "set_stack_identity" in guide and "operation:<plan|apply>" in guide

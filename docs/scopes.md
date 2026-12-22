@@ -3,7 +3,9 @@
 Hosted sign-ins get a short-lived token with these scopes (everything except skipping approval;
 each delete scope only if you tick it under **Allow deleting** on the consent page). Each tool
 needs the scope of the endpoint it calls. Deleting the organization is not available: there is no
-tool for it, and Bentra refuses it for an AI agent's token.
+tool for it, and Bentra refuses it for an AI agent's token. Neither is downloading or rolling back a
+stack's state (`read:stack_state`, `manage:stack_state`): state holds secrets in plaintext, so
+Bentra never gives those scopes to an agent's token and there are no tools for them.
 
 | Scope | Lets the agent |
 |---|---|
@@ -26,6 +28,10 @@ tool for it, and Bentra refuses it for an AI agent's token.
 | `read:modules` | The module registry: modules, versions, actions (with the auth each module accepts), publications |
 | `manage:modules` | Register modules, change their source and details, refresh them |
 | `publish:modules` | Validate modules, choose the active version, deprecate or revoke versions (releases come from `version` in module.yaml) |
+| `read:stacks` | Stacks: their runs, plan summaries and changes, resources, outputs, variables (never a secret value), attached collections and state version metadata |
+| `manage:stacks` | Create stacks, change their settings, variables and attached collections, archive them |
+| `operate:stacks` | Queue validate, plan, apply, refresh and destroy on stacks (approving a plan is `manage:runs`) |
+| `read:state_backends` / `manage:state_backends` | Read / create, change and delete the organization's state backends (settings only, never credentials) |
 | `delete:workflows` / `delete:variables` / `delete:workspaces` | Delete workflows, variable collections and variables, workspaces (opt-in) |
 | `remove:members` | Remove members from the organization or a workspace (opt-in) |
 

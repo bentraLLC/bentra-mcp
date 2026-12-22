@@ -59,7 +59,7 @@ Settings come from environment variables:
 | `BENTRA_API_TOKEN` | yes | The token from step 1 |
 | `BENTRA_ACCOUNT` | no | For the `account` tools: your account's ID (the `<id>` in the account console's URL, `/account/<id>/`). With it, `BENTRA_ORG` and `BENTRA_API_TOKEN` become optional |
 | `BENTRA_ACCOUNT_TOKEN` | with `BENTRA_ACCOUNT` | An account API token (account console → API tokens). A different credential from the organization token |
-| `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin,audit,modules,account` (default: all) |
+| `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin,audit,modules,stacks,account` (default: all) |
 | `BENTRA_READ_ONLY` | no | `true` to expose only read tools |
 | `BENTRA_TIMEOUT_SECONDS` | no | Seconds a call to Bentra may take before the tool fails (default 30) |
 
@@ -105,6 +105,11 @@ permissions.
   members, invitations, workspaces, groups), `audit` (the organization audit log,
   Enterprise: `list_audit_events`), `modules` (the module registry: inspect,
   register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules),
+  `stacks` (Infrastructure stacks: create, change and archive them, queue validate, plan,
+  apply, refresh and destroy, read their plans, resources, outputs and state version history,
+  their variables, attached collections and cloud identities (secretless sign-in: Bentra-issued
+  OIDC tokens or the runner's own identity), and the organization's state backends; a plan
+  waiting for approval is approved with `approve_run`; no tool downloads or rolls back state),
   `account` (the account console, Enterprise, account admins only: `list_accounts`,
   `get_account`, the account's admins, its identity configuration (single sign-on, directory, domains, each
   organization's automatic join), its users (invite, suspend, reactivate, remove,
@@ -120,6 +125,7 @@ permissions.
   overwrites, publishing, archiving, removals and approvals are marked destructive.
 - **Resources**: `bentra://schemas/form`, the JSON schema `form.yml` must satisfy;
   `bentra://schemas/module` for a module's `module.yaml`; `bentra://guides/modules`;
+  `bentra://guides/infrastructure` (Infrastructure workflows and stacks);
   task guides `bentra://guides/create-workflow` (repo or Bentra-stored, version pinning,
   approvers, schedule, portal listing), `bentra://guides/requests` (lifecycle, approvals,
   comments, debugging runs), `bentra://guides/set-up-portal` and

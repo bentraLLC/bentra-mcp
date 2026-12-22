@@ -1,0 +1,562 @@
+"""Infrastructure stacks: persistent instances of an Infrastructure (iac) workflow, with their
+variables, attached collections, operations (validate, plan, apply, refresh, destroy), saved
+plans, resources and outputs; and the organization's state backends.
+
+There is deliberately no tool to download a stack's state or roll it back. State holds secrets
+in plaintext, and those two endpoints need scopes Bentra never delegates to an AI agent's token
+(`read:stack_state`, `manage:stack_state`): the API refuses them anyway. Plan approval is not
+here either: a stack run waiting at its apply step is decided with approve_run / reject_run."""
+
+from typing import Annotated, Any, Literal
+
+from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import BaseModel, Field
+
+from ..client import BentraClient
+from . import Org, ToolSpec, destructive, read, uid, write
+
+StackId = Annotated[str, Field(description="Stack UUID (the `id` from list_stacks).")]
+VariableId = Annotated[str, Field(description="Stack variable UUID (list_stack_variables).")]
+CollectionId = Annotated[str, Field(description="Variable collection UUID.")]
+BackendId = Annotated[str, Field(description="State backend UUID (list_state_backends).")]
+Page = Annotated[int, Field(ge=1)]
+PageSize = Annotated[int, Field(ge=1, le=100)]
+StackStatus = Literal[
+    "new", "in_progress", "needs_approval", "applied", "failed", "destroyed", "archived"
+]
+Operation = Literal["validate", "plan", "apply", "refresh", "destroy"]
+Category = Annotated[
+    Literal["terraform", "env"],
+    Field(
+        description="terraform: an input variable (written to the tfvars file). env: an "
+        "environment variable of the engine process."
+    ),
+]
+BackendType = Literal["azurerm", "s3", "gcs"]
+Cloud = Annotated[
+    Literal["azure", "aws", "gcp", "oidc"],
+    Field(description="azure, aws, gcp, or oidc (the bare token, for anything else)."),
+]
+Tags = Annotated[
+    list[Annotated[str, Field(min_length=1, max_length=192)]],
+    Field(
+        max_length=50,
+        description='Each "key" or "key:value", e.g. "env:prod". Replaces all tags; [] clears.',
+    ),
+]
+BackendConfig = Annotated[
+    dict[str, str | bool],
+    Field(
+        description="The type's settings, never credentials. azurerm: storage_account_name, "
+        "container_name (required), resource_group_name, subscription_id, tenant_id, "
+        "key_prefix. s3: bucket, region (required), key_prefix, use_lockfile, dynamodb_table, "
+        "kms_key_id, role_arn. gcs: bucket (required), prefix, kms_encryption_key."
+    ),
+]
+CHAT_SAFETY_NOTE = (
+    "Never ask the user to paste a secret into chat: for credentials prefer attaching a "
+    "variable collection the user fills in Bentra (attach_stack_collection), or a cloud "
+    "identity (set_stack_identity). A secret value is write-only and never returned."
+)
+
+
+class StackVariable(BaseModel):
+    key: str = Field(min_length=1, max_length=255)
+    value: str = ""
+    category: Literal["terraform", "env"] = "terraform"
+    is_secret: bool = False
+    hcl: bool = Field(default=False, description="Parse the value as HCL (lists, maps, numbers).")
+
+
+def _hide_secret(variable: Any) -> Any:
+    if isinstance(variable, dict) and variable.get("is_secret"):
+        return {**variable, "value": None}
+    return variable
+
+
+def _without_secret_values(payload: Any) -> Any:
+    """Bentra never returns a secret variable's value; this makes sure no tool output does."""
+    if isinstance(payload, dict) and isinstance(payload.get("results"), list):
+        return {**payload, "results": [_hide_secret(v) for v in payload["results"]]}
+    return _hide_secret(payload)
+
+
+def build(client: BentraClient) -> list[ToolSpec]:
+    def stack(stack_id: str) -> str:
+        return f"stacks/{uid(stack_id, 'stack_id')}/"
+
+    def backend(backend_id: str) -> str:
+        return f"state-backends/{uid(backend_id, 'backend_id')}/"
+
+    # -- stacks ----------------------------------------------------------------------
+
+    async def list_stacks(
+        status: StackStatus | None = None,
+        workflow_id: Annotated[str | None, Field(description="Only this workflow's.")] = None,
+        workspace: Annotated[str | None, Field(description="Only this workspace (slug).")] = None,
+        tags: Annotated[
+            list[str] | None, Field(description='A stack must carry every one, e.g. ["env:prod"].')
+        ] = None,
+        query: Annotated[str, Field(description="Search name and description.")] = "",
+        page: Page = 1,
+        page_size: PageSize = 25,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Stacks you can see (those of the Infrastructure workflows you can see), newest
+        first: status, engine, workflow, workspace, tags, `state_managed`, `resource_count`.
+        Paginated (`count`, `next`, `results`)."""
+        return await client.get(
+            org,
+            "stacks/",
+            status=status,
+            workflow=uid(workflow_id, "workflow_id") if workflow_id else None,
+            workspace=workspace,
+            tag=tags or None,
+            q=query or None,
+            page=page,
+            page_size=page_size,
+        )
+
+    async def get_stack(stack_id: StackId, org: Org = None) -> dict[str, Any]:
+        """One stack: settings, status, engine, workflow and pinned version, runner pool,
+        where its state lives (`state`: Bentra-managed with its serial, or a state backend and
+        key), `auto_apply` (stored; null follows the workflow) and `effective_auto_apply`,
+        attached `collections` and `latest_run`."""
+        return await client.get(org, stack(stack_id))
+
+    async def create_stack(
+        workflow_id: Annotated[
+            str, Field(description="UUID of an Infrastructure (iac) workflow with a version.")
+        ],
+        name: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=100,
+                description="Letters, digits, spaces, `.`, `_` and `-`; starts with a letter "
+                "or digit.",
+            ),
+        ],
+        description: Annotated[str, Field(max_length=2000)] = "",
+        tags: Tags | None = None,
+        variables: Annotated[
+            list[StackVariable] | None,
+            Field(description="Starting variables. " + CHAT_SAFETY_NOTE),
+        ] = None,
+        state_backend: Annotated[
+            str | None,
+            Field(
+                description="A state backend's id or name (list_state_backends) to keep the "
+                "state in your own storage. Omit for Bentra-managed state (or the backend the "
+                "workflow names). Can't be changed later."
+            ),
+        ] = None,
+        state_key: Annotated[
+            str | None,
+            Field(description="The stack's key in that backend. Default: one per stack."),
+        ] = None,
+        collections: Annotated[
+            list[str] | None,
+            Field(
+                max_length=20,
+                description="Variable collection UUIDs to attach (e.g. cloud settings).",
+            ),
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Create a stack of an Infrastructure workflow, pinned to its active version. Queues
+        nothing: start an operation next (run_stack_operation, usually `plan`). A request of
+        an Infrastructure workflow creates its stack by itself when it runs; use this for a
+        stack made by hand. Team plan and above. Confirm the name, state location and
+        variables with the user first."""
+        body: dict[str, Any] = {
+            "workflow_id": uid(workflow_id, "workflow_id"),
+            "name": name,
+            "description": description,
+            "tags": tags or [],
+            "variables": [v.model_dump() for v in variables or []],
+            "collections": [uid(c, "collection id") for c in collections or []],
+        }
+        if state_backend:
+            body["state_backend"] = state_backend
+        if state_key:
+            body["state_key"] = state_key
+        return _without_secret_values(await client.post(org, "stacks/", body))
+
+    async def update_stack(
+        stack_id: StackId,
+        name: Annotated[str | None, Field(min_length=1, max_length=100)] = None,
+        description: Annotated[str | None, Field(max_length=2000)] = None,
+        tags: Tags | None = None,
+        runner_pool_id: Annotated[
+            str | None, Field(description="Runner pool to run on (list_runner_pools).")
+        ] = None,
+        use_workflow_runner_pool: Annotated[
+            bool, Field(description="Clear the stack's pool: follow the workflow's.")
+        ] = False,
+        auto_apply: Annotated[
+            Literal["on", "off", "workflow"] | None,
+            Field(
+                description="on: apply and refresh run without approval. off: they stop for "
+                "approval. workflow: follow the workflow's setting. A destroy always stops "
+                "for approval."
+            ),
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Change a stack's name, description, tags, runner pool or auto-apply. Only what you
+        pass changes. The engine, version and state location never change here."""
+        body: dict[str, Any] = {
+            k: v
+            for k, v in {"name": name, "description": description, "tags": tags}.items()
+            if v is not None
+        }
+        if use_workflow_runner_pool:
+            body["runner_pool"] = None
+        elif runner_pool_id:
+            body["runner_pool"] = uid(runner_pool_id, "runner_pool_id")
+        if auto_apply is not None:
+            body["auto_apply"] = {"on": True, "off": False, "workflow": None}[auto_apply]
+        if not body:
+            raise ToolError("Pass at least one change.")
+        return await client.patch(org, stack(stack_id), body)
+
+    async def archive_stack(stack_id: StackId, org: Org = None) -> dict[str, Any]:
+        """Retire a stack that holds no infrastructure: a destroyed one, or a new one that
+        never had state. Refused (409 `not_archivable`) otherwise or while it has runs in
+        progress. An archived stack takes no operations or changes. Confirm with the user."""
+        return await client.post(org, stack(stack_id) + "archive/")
+
+    async def run_stack_operation(
+        stack_id: StackId,
+        operation: Annotated[
+            Operation,
+            Field(
+                description="validate; plan (review only); apply (plan, then apply after "
+                "approval if anything changes); refresh (refresh-only plan, then apply after "
+                "approval); destroy (destroy plan, then apply after approval, always)."
+            ),
+        ],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Queue an operation on a stack. Returns the queued run (`id`, `status`): follow it
+        with get_run and get_run_logs. Runs of a stack start one at a time, oldest first.
+        When an apply, refresh or destroy stops for approval (run status `needs_approval`),
+        read the plan (list_stack_plans, get_stack_plan) and show the user what will change;
+        only on their word approve it with approve_run on that run (reject_run discards it).
+        apply and destroy change real infrastructure, and destroy deletes all of it: confirm
+        with the user before queuing either."""
+        return await client.post(org, stack(stack_id) + "operations/", {"operation": operation})
+
+    async def list_stack_runs(
+        stack_id: StackId, page: Page = 1, page_size: PageSize = 25, org: Org = None
+    ) -> dict[str, Any]:
+        """The stack's runs, newest first: `operation`, `status`, who queued it and timing.
+        get_run has the steps; approve_run decides a run waiting at its apply step."""
+        return await client.get(org, stack(stack_id) + "runs/", page=page, page_size=page_size)
+
+    # -- plans and inventory -------------------------------------------------------------
+
+    async def list_stack_plans(
+        stack_id: StackId,
+        status: Annotated[
+            Literal["pending", "approved", "applied", "discarded", "expired", "superseded"] | None,
+            Field(description="Only plans in this state."),
+        ] = None,
+        page: Page = 1,
+        page_size: PageSize = 25,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """The stack's saved plans, newest first: `status`, counts (`add`, `change`,
+        `destroy`, `replace`), `destroy_plan`, `refresh_only`, `expires_at` (72 hours after
+        the plan) and its `run_id`. A pending plan is approved with approve_run on its run."""
+        return await client.get(
+            org, stack(stack_id) + "plans/", status=status, page=page, page_size=page_size
+        )
+
+    async def get_stack_plan(
+        stack_id: StackId,
+        plan_id: Annotated[str, Field(description="Plan UUID (list_stack_plans).")],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """One plan's summary and its `changes` (resource `address`, `type`, `name`,
+        `actions`). No attribute values, never the plan file. Show this to the user before
+        they approve the run."""
+        return await client.get(org, f"{stack(stack_id)}plans/{uid(plan_id, 'plan_id')}/")
+
+    async def list_stack_resources(
+        stack_id: StackId,
+        query: Annotated[str, Field(description="Search address and type.")] = "",
+        page: Page = 1,
+        page_size: PageSize = 100,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """The resources in the stack's state as of its last run, by address (mode, type,
+        name, provider, module, index). No attribute values are kept."""
+        return await client.get(
+            org,
+            stack(stack_id) + "resources/",
+            q=query or None,
+            page=page,
+            page_size=page_size,
+        )
+
+    async def list_stack_outputs(
+        stack_id: StackId, page: Page = 1, page_size: PageSize = 100, org: Org = None
+    ) -> dict[str, Any]:
+        """The stack's root module outputs by name. A sensitive output has `sensitive: true`
+        and no `value`."""
+        return await client.get(org, stack(stack_id) + "outputs/", page=page, page_size=page_size)
+
+    async def list_stack_state_versions(
+        stack_id: StackId, page: Page = 1, page_size: PageSize = 25, org: Org = None
+    ) -> dict[str, Any]:
+        """The history of a Bentra-managed stack's state, newest first: metadata only
+        (`serial`, `lineage`, `size`, `sha256`, `source`, `resource_count`, `current`). A
+        stack on a state backend has none (409 `state_not_managed`). Downloading or rolling
+        back state is not available to an agent: a workflow admin does it in Bentra."""
+        return await client.get(
+            org, stack(stack_id) + "state/versions/", page=page, page_size=page_size
+        )
+
+    # -- variables and collections -------------------------------------------------------
+
+    async def list_stack_variables(
+        stack_id: StackId, page: Page = 1, page_size: PageSize = 100, org: Org = None
+    ) -> dict[str, Any]:
+        """The stack's own variables by category and key. A secret's `value` is always
+        null. Collection variables are listed with list_stack_collections."""
+        return _without_secret_values(
+            await client.get(org, stack(stack_id) + "variables/", page=page, page_size=page_size)
+        )
+
+    async def set_stack_variable(
+        stack_id: StackId,
+        key: Annotated[str, Field(min_length=1, max_length=255)],
+        value: Annotated[str, Field(description="The value. " + CHAT_SAFETY_NOTE)],
+        category: Category = "terraform",
+        is_secret: bool = False,
+        hcl: Annotated[
+            bool, Field(description="Parse the value as HCL (lists, maps, numbers).")
+        ] = False,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Add a stack variable, or replace the one with the same category and key. An `env`
+        variable wins over a collection variable of the same name. Applies to the stack's
+        next run."""
+        body = {
+            "key": key,
+            "value": value,
+            "category": category,
+            "is_secret": is_secret,
+            "hcl": hcl,
+        }
+        return _without_secret_values(await client.post(org, stack(stack_id) + "variables/", body))
+
+    async def update_stack_variable(
+        stack_id: StackId,
+        variable_id: VariableId,
+        value: Annotated[str | None, Field(description="New value. " + CHAT_SAFETY_NOTE)] = None,
+        is_secret: bool | None = None,
+        hcl: bool | None = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Change a stack variable's value, secrecy or HCL flag (its key and category are
+        fixed). A secret keeps its value when none is sent, and needs a new value to stop
+        being secret."""
+        body = {
+            k: v
+            for k, v in {"value": value, "is_secret": is_secret, "hcl": hcl}.items()
+            if v is not None
+        }
+        if not body:
+            raise ToolError("Pass at least one of value, is_secret or hcl.")
+        url = f"{stack(stack_id)}variables/{uid(variable_id, 'variable_id')}/"
+        return _without_secret_values(await client.patch(org, url, body))
+
+    async def delete_stack_variable(
+        stack_id: StackId, variable_id: VariableId, org: Org = None
+    ) -> dict[str, Any]:
+        """Delete a stack variable (and its secret value). The stack's next run no longer
+        gets it."""
+        return await client.delete(
+            org, f"{stack(stack_id)}variables/{uid(variable_id, 'variable_id')}/"
+        )
+
+    async def list_stack_collections(stack_id: StackId, org: Org = None) -> dict[str, Any]:
+        """Variable collections attached to the stack, in attach order (a later one wins a
+        name). Their variables reach the stack's runs as environment variables."""
+        return await client.get(org, stack(stack_id) + "collections/", page_size=100)
+
+    async def attach_stack_collection(
+        stack_id: StackId, collection_id: CollectionId, org: Org = None
+    ) -> dict[str, Any]:
+        """Attach a variable collection to the stack (at most 20): the usual way to give
+        its runs cloud settings or credentials as environment variables, kept and filled
+        in Bentra, never in chat. The collection must be usable in the stack's
+        workspace (list_variable_collections)."""
+        return await client.post(
+            org,
+            stack(stack_id) + "collections/",
+            {"collection_id": uid(collection_id, "collection_id")},
+        )
+
+    async def detach_stack_collection(
+        stack_id: StackId, collection_id: CollectionId, org: Org = None
+    ) -> dict[str, Any]:
+        """Detach a variable collection from the stack. Its next run no longer gets those
+        variables, which can break a plan or apply that needs them."""
+        return await client.delete(
+            org, f"{stack(stack_id)}collections/{uid(collection_id, 'collection_id')}/"
+        )
+
+    # -- cloud identities ----------------------------------------------------------------
+
+    async def list_stack_identities(stack_id: StackId, org: Org = None) -> dict[str, Any]:
+        """How the stack's runs sign in to each cloud, by cloud: `mode`, `audience` and the
+        `config` identifiers. None of it is secret."""
+        return await client.get(org, stack(stack_id) + "identities/", page_size=100)
+
+    async def set_stack_identity(
+        stack_id: StackId,
+        cloud: Cloud,
+        config: Annotated[
+            dict[str, str],
+            Field(
+                description="The whole set of settings (replaces it; nothing is merged). "
+                "azure: tenant_id, client_id (required), subscription_id. aws: role_arn "
+                "(required), session_name, region. gcp: workload_identity_provider (required), "
+                "service_account. oidc: audience (required), env (the variable the runner "
+                "exports the token as). Mode runner: all optional hints."
+            ),
+        ],
+        mode: Annotated[
+            Literal["bentra", "runner"],
+            Field(
+                description="bentra: each run gets a 10-minute Bentra-issued OIDC token that "
+                "the runner exchanges with the cloud (the cloud trusts Bentra's issuer for "
+                "this stack). runner: the runner's own managed or workload identity; Bentra "
+                "issues nothing (not for oidc)."
+            ),
+        ] = "bentra",
+        audience: Annotated[
+            str | None,
+            Field(max_length=255, description="Replace the cloud's default audience."),
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Create or replace the stack's identity for one cloud, so its runs sign in with no
+        stored secret. Only identifiers go here (tenant, client and subscription ids, a role
+        ARN, a provider path): never a secret, key, password or token (refused with
+        `credential_not_allowed`). In mode bentra the user must also create the trust in the
+        cloud for the stack's subject `org:<org>:workspace:<workspace>:stack:<stack
+        slug>:operation:<plan|apply>`; see bentra://guides/infrastructure."""
+        body: dict[str, Any] = {"mode": mode, "config": config}
+        if audience:
+            body["audience"] = audience
+        return await client.put(org, f"{stack(stack_id)}identities/{cloud}/", body)
+
+    async def remove_stack_identity(
+        stack_id: StackId, cloud: Cloud, org: Org = None
+    ) -> dict[str, Any]:
+        """Remove the stack's identity for one cloud: its next runs no longer sign in that way
+        and may fail. Also remove the trust in the cloud when the stack is retired."""
+        return await client.delete(org, f"{stack(stack_id)}identities/{cloud}/")
+
+    # -- state backends ------------------------------------------------------------------
+
+    async def list_state_backends(
+        query: Annotated[str, Field(description="Search the name.")] = "",
+        backend_type: Annotated[BackendType | None, Field(description="Only this type.")] = None,
+        page: Page = 1,
+        page_size: PageSize = 100,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """The organization's state backends (its own Azure Storage, S3 or GCS) by name,
+        each with `config` and `stack_count`. They hold settings only, no credentials."""
+        return await client.get(
+            org,
+            "state-backends/",
+            q=query or None,
+            type=backend_type,
+            page=page,
+            page_size=page_size,
+        )
+
+    async def get_state_backend(backend_id: BackendId, org: Org = None) -> dict[str, Any]:
+        """One state backend: name, type, `config` and how many stacks use it."""
+        return await client.get(org, backend(backend_id))
+
+    async def create_state_backend(
+        name: Annotated[str, Field(min_length=1, max_length=100)],
+        backend_type: Annotated[BackendType, Field(description="azurerm, s3 or gcs.")],
+        config: BackendConfig,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Add a state backend: the organization's own storage a new stack can keep its state
+        in (Bentra then never stores, reads or versions that state). Bentra stores only
+        non-secret settings: never pass keys, passwords, access keys, SAS tokens or client
+        secrets (refused with `credential_not_allowed`). The engine signs in from the runner:
+        its workload or managed identity (preferred: no secret anywhere), or variables from a
+        collection attached to the stack. Organization owners and admins only."""
+        body = {"name": name, "type": backend_type, "config": config}
+        return await client.post(org, "state-backends/", body)
+
+    async def update_state_backend(
+        backend_id: BackendId,
+        name: Annotated[str | None, Field(min_length=1, max_length=100)] = None,
+        backend_type: Annotated[
+            BackendType | None, Field(description="azurerm, s3 or gcs.")
+        ] = None,
+        config: Annotated[
+            dict[str, str | bool] | None,
+            Field(description="The whole config (replaces it); settings only, no credentials."),
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Rename a state backend or change its settings. While stacks use it, its type and
+        location (account, container, bucket, region) can't change; a prefix can (existing
+        stacks keep their key). Never pass credentials: Bentra stores settings only."""
+        body = {
+            k: v
+            for k, v in {"name": name, "type": backend_type, "config": config}.items()
+            if v is not None
+        }
+        if not body:
+            raise ToolError("Pass at least one of name, backend_type or config.")
+        return await client.patch(org, backend(backend_id), body)
+
+    async def delete_state_backend(backend_id: BackendId, org: Org = None) -> dict[str, Any]:
+        """Delete a state backend no stack uses (archived stacks count; 409 `backend_in_use`
+        otherwise). The state in that storage is untouched."""
+        return await client.delete(org, backend(backend_id))
+
+    return [
+        read(list_stacks),
+        read(get_stack),
+        write(create_stack),
+        write(update_stack, idempotent=True),
+        destructive(archive_stack, idempotent=True),
+        destructive(run_stack_operation),
+        read(list_stack_runs),
+        read(list_stack_plans),
+        read(get_stack_plan),
+        read(list_stack_resources),
+        read(list_stack_outputs),
+        read(list_stack_state_versions),
+        read(list_stack_variables),
+        write(set_stack_variable, idempotent=True),
+        write(update_stack_variable, idempotent=True),
+        destructive(delete_stack_variable, idempotent=True),
+        read(list_stack_collections),
+        write(attach_stack_collection),
+        destructive(detach_stack_collection, idempotent=True),
+        read(list_stack_identities),
+        write(set_stack_identity, idempotent=True),
+        destructive(remove_stack_identity, idempotent=True),
+        read(list_state_backends),
+        read(get_state_backend),
+        write(create_state_backend),
+        write(update_state_backend, idempotent=True),
+        destructive(delete_state_backend, idempotent=True),
+    ]

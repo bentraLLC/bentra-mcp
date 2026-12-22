@@ -48,6 +48,8 @@ Each form field `id` reaches the steps as an UPPER_CASE environment variable. Re
 `bentra://schemas/form` before writing form.yml. get_form / update_form read and change the
 form: Bentra-stored workflows save the draft (then publish_version); repo-backed ones get a
 pull request against the tracked branch, which someone must merge.
+get_workflow_file / update_workflow_file do the same for a repo-backed workflow's
+workflow.yml (a pull request); Bentra-stored ones change it with update_file.
 
 ### GitHub Actions steps
 A step can trigger a GitHub Actions workflow instead of running bash. It passes only when the
@@ -455,10 +457,113 @@ then add a step to `workflow.yml`:
   wrong.
 """
 
+INFRASTRUCTURE = """\
+# Infrastructure stacks
+
+An Infrastructure (`iac`) workflow is a Terraform or OpenTofu template. A **stack** is one
+persistent instance of it: the workflow's code at a pinned version, with its own variables,
+state, resources and outputs. Team plan and above (Beta: try it on non-production
+infrastructure first).
+
+## 1. Create the Infrastructure workflow
+create_workflow with `workflow_type: iac` (Bentra-stored or from a repository, as in
+bentra://guides/create-workflow). Bentra-stored ones start with `workflow.yml` and `main.tf`:
+
+    infrastructure:
+      engine: opentofu              # terraform (up to 1.5.7) or opentofu
+      version: "1.8.5"              # exact release
+      state_backend: prod-state     # optional: a state backend, by name
+      collections: [azure-prod]     # optional: collections attached to each new stack
+    steps:
+      - id: plan
+        name: Plan
+        infrastructure: plan
+      - name: Apply
+        if: steps.plan.outputs.has_changes == true
+        approval:
+          message: "Review the plan, then approve to apply it."
+        infrastructure: apply
+
+With Bentra-managed state, keep `terraform { backend "http" {} }` in the code: Bentra fills
+in the address and credentials for every run. validate_workflow, then publish_version: a
+stack runs the published version that was active when it was created.
+
+## 2. Create a stack
+- **From a request**: give the workflow a `form.yml`, and in `infrastructure:` set
+  `stack: {mode: create, name: "app-${{ inputs.env }}"}` and `variables:` (values may use
+  `${{ inputs.<field> }}`). When an approved request runs, it creates its stack. A
+  password answer may only go into a variable, which becomes a secret variable.
+- **By hand**: create_stack(workflow_id, name, ...). Creating queues nothing.
+
+## 3. Choose where the state lives (fixed at creation)
+- **Bentra-managed** (default): every write is a version (list_stack_state_versions),
+  encrypted at rest, with locking.
+- **A state backend**: the organization's own Azure Storage, S3 or GCS
+  (list_state_backends; create_state_backend for owners and admins). Pass it as
+  `state_backend` to create_stack, or name it in the workflow. Bentra never stores, reads or
+  versions that state.
+
+## 4. Credentials: secretless first
+Give the stack a cloud identity (set_stack_identity; list_stack_identities,
+remove_stack_identity). It holds identifiers only, never a secret:
+- azure: `tenant_id`, `client_id`, `subscription_id`
+- aws: `role_arn`, `session_name`, `region`
+- gcp: `workload_identity_provider`, `service_account`
+- oidc (anything else that accepts an OIDC token): `audience`, `env`
+
+Two modes:
+- `bentra` (default): Bentra is an OIDC issuer and gives each run a 10-minute token; the
+  runner exchanges it with the cloud for the cloud's own short-lived credentials. The user
+  creates the trust once in the cloud: issuer `https://app.bentralabs.com` (hosted; a
+  self-hosted Bentra's own URL), the cloud's audience, and the stack's exact subject
+  `org:<org>:workspace:<workspace>:stack:<stack slug>:operation:<plan|apply>`. Never trust
+  the issuer alone.
+- `runner`: the runner's own managed or workload identity (AKS workload identity, an Azure
+  managed identity, EKS IRSA / Pod Identity, an EC2 instance profile, GKE workload
+  identity). Bentra issues nothing; every stack routed to that runner pool can use it.
+
+A state backend also holds settings only: Bentra refuses keys, passwords, access keys, SAS
+tokens and client secrets; the engine reaches it with the same identity. A client secret
+in a variable collection attached to the stack (attach_stack_collection) also works but is
+not recommended (long-lived, rotated by hand). Never ask the user to paste a secret into
+chat. Stack variables (set_stack_variable): `terraform` (input variables) or `env` (the
+engine's environment); a secret value is write-only and never shown.
+
+## 5. Operate it
+run_stack_operation(stack_id, operation):
+- `validate`; `plan` (review only);
+- `apply`: plan, then apply after approval when anything changes;
+- `refresh`: refresh-only plan, then apply after approval;
+- `destroy`: destroy plan, then apply, always after approval. Deletes everything in the
+  stack: confirm with the user before queuing it.
+
+Runs of a stack start one at a time, oldest first. Follow one with get_run and get_run_logs.
+When it stops for approval (status `needs_approval`): list_stack_plans / get_stack_plan show
+the counts and changed addresses; show them to the user, and only on their word call
+**approve_run** on that run (reject_run discards the plan). A plan expires 72 hours after it
+was made and is refused once the state has moved on; queue a new operation then. With
+auto-apply on (update_stack `auto_apply`, or the workflow's setting) apply and refresh
+skip the approval; destroy never does.
+
+## 6. Read what it holds
+get_stack (status, state, latest run), list_stack_resources (addresses, no attribute
+values), list_stack_outputs (a sensitive output has no value), list_stack_runs.
+
+## 7. Retire it
+run `destroy`, approve it, then archive_stack. Only a destroyed stack, or a new one that
+never had state, can be archived.
+
+## Not available to an agent
+Downloading a stack's state or rolling it back: state holds secrets in plaintext, so Bentra
+never gives those scopes to an agent's token and there are no tools for them. A workflow
+admin does it in Bentra.
+"""
+
 GUIDES = {
     "create-workflow": ("Set up a workflow", CREATE_WORKFLOW),
     "requests": ("Work with requests", REQUESTS),
     "set-up-portal": ("Set up the request portal", SET_UP_PORTAL),
     "administration": ("Administer an organization", ADMINISTRATION),
     "modules": ("Build, release and use modules", MODULES),
+    "infrastructure": ("Run infrastructure stacks", INFRASTRUCTURE),
 }

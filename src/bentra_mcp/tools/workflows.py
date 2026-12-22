@@ -339,6 +339,34 @@ def build(client: BentraClient) -> list[ToolSpec]:
             body["branch_name"] = branch_name
         return await client.put(org, f"workflows/{uid(workflow_id, 'workflow_id')}/form/", body)
 
+    async def get_workflow_file(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
+        """A workflow's workflow.yml: the draft for Bentra-stored workflows, or the published
+        version (with its path in the repository) for repo-backed ones."""
+        return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/workflow-file/")
+
+    async def update_workflow_file(
+        workflow_id: WorkflowId,
+        yaml: Annotated[str, Field(min_length=1, description="The whole new workflow.yml.")],
+        commit_message: Annotated[str, Field(description="Commit and PR title.")] = "",
+        branch_name: Annotated[str, Field(description="Branch to create for the PR.")] = "",
+        acknowledge_invalid: Annotated[
+            bool, Field(description="Open the PR even if workflow.yml has problems.")
+        ] = False,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Change a repo-backed workflow's workflow.yml: opens a pull request against the
+        tracked branch and returns its URL; the steps change once it's merged and synced.
+        Bentra-stored workflows use update_file, then publish_version. Check the text with
+        validate_workflow first; problems are returned unless acknowledge_invalid."""
+        body: dict[str, Any] = {"yaml": yaml, "acknowledge_invalid": acknowledge_invalid}
+        if commit_message:
+            body["commit_message"] = commit_message
+        if branch_name:
+            body["branch_name"] = branch_name
+        return await client.put(
+            org, f"workflows/{uid(workflow_id, 'workflow_id')}/workflow-file/", body
+        )
+
     async def set_workflow_status(
         workflow_id: WorkflowId, status: Literal["active", "paused", "archived"], org: Org = None
     ) -> dict[str, Any]:
@@ -365,6 +393,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         write(update_workflow_settings, idempotent=True),
         read(get_form),
         write(update_form),
+        read(get_workflow_file),
+        write(update_workflow_file),
         destructive(set_workflow_status, idempotent=True),
         destructive(delete_workflow),
     ]
