@@ -12,7 +12,6 @@ pytestmark = pytest.mark.anyio
 
 API = "/orgs/acme/api/v1/"
 STACK = "5c0e6a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6"
-WF = "0b8f7d3c-1a2b-4c5d-8e9f-a0b1c2d3e4f5"
 PLAN = "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 VAR = "8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"
 COL = "9c3d4e5f-6a7b-4c8d-ae9f-1a2b3c4d5e6f"
@@ -20,6 +19,9 @@ POOL = "ad4e5f6a-7b8c-4d9e-bfa0-2b3c4d5e6f70"
 BACKEND = "be5f6a7b-8c9d-4eaf-80b1-3c4d5e6f7081"
 TENANT = "c0ffee00-0000-4000-8000-000000000001"
 CLIENT = "c0ffee00-0000-4000-8000-000000000002"
+CONNECTOR = "d0c0ffee-0000-4000-8000-000000000003"
+GROUP = "e1c0ffee-0000-4000-8000-000000000004"
+GRANT = "f2c0ffee-0000-4000-8000-000000000005"
 PAGE = {"page": "1", "page_size": "25"}
 PAGE_100 = {"page": "1", "page_size": "100"}
 
@@ -30,7 +32,6 @@ CASES = [
         "list_stacks",
         {
             "status": "applied",
-            "workflow_id": WF,
             "workspace": "platform",
             "query": "net",
             "page": 2,
@@ -40,7 +41,6 @@ CASES = [
         "stacks/",
         {
             "status": "applied",
-            "workflow": WF,
             "workspace": "platform",
             "q": "net",
             "page": "2",
@@ -51,37 +51,73 @@ CASES = [
     ("get_stack", {"stack_id": STACK}, "GET", f"stacks/{STACK}/", {}, None),
     (
         "create_stack",
-        {"workflow_id": WF, "name": "network-dev"},
+        {
+            "workspace": "platform",
+            "name": "network-dev",
+            "connector_id": CONNECTOR,
+            "repository": "https://git.example.test/acme/infra",
+            "ref": "main",
+            "engine": "opentofu",
+            "engine_version": "1.8.5",
+        },
         "POST",
         "stacks/",
         {},
         {
-            "workflow_id": WF,
+            "workspace": "platform",
             "name": "network-dev",
+            "engine": "opentofu",
+            "engine_version": "1.8.5",
+            "source": {
+                "connector_id": CONNECTOR,
+                "repository": "https://git.example.test/acme/infra",
+                "ref": "main",
+                "ref_type": "branch",
+                "directory": "",
+            },
             "description": "",
             "tags": [],
             "variables": [],
             "collections": [],
+            "auto_apply": False,
         },
     ),
     (
         "create_stack",
         {
-            "workflow_id": WF,
+            "workspace": "platform",
             "name": "network-prod",
+            "connector_id": CONNECTOR,
+            "repository": "https://git.example.test/acme/infra",
+            "ref": "v1.2.0",
+            "ref_type": "tag",
+            "directory": "envs/network",
+            "engine": "terraform",
+            "engine_version": "1.5.7",
             "description": "Prod network",
             "tags": ["env:prod"],
             "variables": [{"key": "region", "value": "westeurope"}],
             "state_backend": "prod-state",
             "state_key": "network/prod.tfstate",
             "collections": [COL],
+            "runner_pool_id": POOL,
+            "auto_apply": True,
         },
         "POST",
         "stacks/",
         {},
         {
-            "workflow_id": WF,
+            "workspace": "platform",
             "name": "network-prod",
+            "engine": "terraform",
+            "engine_version": "1.5.7",
+            "source": {
+                "connector_id": CONNECTOR,
+                "repository": "https://git.example.test/acme/infra",
+                "ref": "v1.2.0",
+                "ref_type": "tag",
+                "directory": "envs/network",
+            },
             "description": "Prod network",
             "tags": ["env:prod"],
             "variables": [
@@ -93,14 +129,16 @@ CASES = [
                     "hcl": False,
                 }
             ],
+            "collections": [COL],
+            "auto_apply": True,
             "state_backend": "prod-state",
             "state_key": "network/prod.tfstate",
-            "collections": [COL],
+            "runner_pool": POOL,
         },
     ),
     (
         "update_stack",
-        {"stack_id": STACK, "tags": [], "runner_pool_id": POOL, "auto_apply": "on"},
+        {"stack_id": STACK, "tags": [], "runner_pool_id": POOL, "auto_apply": True},
         "PATCH",
         f"stacks/{STACK}/",
         {},
@@ -108,11 +146,43 @@ CASES = [
     ),
     (
         "update_stack",
-        {"stack_id": STACK, "use_workflow_runner_pool": True, "auto_apply": "workflow"},
+        {"stack_id": STACK, "use_default_runner_pool": True, "auto_apply": False},
         "PATCH",
         f"stacks/{STACK}/",
         {},
-        {"runner_pool": None, "auto_apply": None},
+        {"runner_pool": None, "auto_apply": False},
+    ),
+    (
+        "list_stack_permissions",
+        {"stack_id": STACK},
+        "GET",
+        f"stacks/{STACK}/permissions/",
+        {},
+        None,
+    ),
+    (
+        "set_stack_permission",
+        {"stack_id": STACK, "role": "editor", "user_id": "42"},
+        "POST",
+        f"stacks/{STACK}/permissions/",
+        {},
+        {"role": "editor", "principal": {"type": "user", "id": "42"}},
+    ),
+    (
+        "set_stack_permission",
+        {"stack_id": STACK, "role": "admin", "group_id": GROUP},
+        "POST",
+        f"stacks/{STACK}/permissions/",
+        {},
+        {"role": "admin", "principal": {"type": "group", "id": GROUP}},
+    ),
+    (
+        "remove_stack_permission",
+        {"stack_id": STACK, "grant_id": GRANT},
+        "DELETE",
+        f"stacks/{STACK}/permissions/{GRANT}/",
+        {},
+        None,
     ),
     ("archive_stack", {"stack_id": STACK}, "POST", f"stacks/{STACK}/archive/", {}, {}),
     (
@@ -360,7 +430,19 @@ async def test_bad_ids_never_reach_the_url(server, bentra):
         ("get_stack", {"stack_id": "../state-backends"}),
         ("get_stack_plan", {"stack_id": STACK, "plan_id": "../../state/rollback"}),
         ("delete_state_backend", {"backend_id": "x"}),
-        ("create_stack", {"workflow_id": WF, "name": "n", "collections": ["nope"]}),
+        (
+            "create_stack",
+            {
+                "workspace": "w",
+                "name": "n",
+                "connector_id": "nope",
+                "repository": "https://git.example.test/a/b",
+                "ref": "main",
+                "engine": "opentofu",
+                "engine_version": "1.8.5",
+            },
+        ),
+        ("remove_stack_permission", {"stack_id": STACK, "grant_id": "../../x"}),
     ):
         with pytest.raises(ToolError, match="must be a UUID"):
             await server.call_tool(tool, arguments)
@@ -370,7 +452,7 @@ async def test_bad_ids_never_reach_the_url(server, bentra):
 async def test_stacks_toolset(config, client):
     server = build_server(replace(config, toolsets=("stacks",)), client)
     tools = {t.name: t for t in await server.list_tools()}
-    assert len(tools) == 28  # 27 stack tools and list_organizations
+    assert len(tools) == 31  # 30 stack tools and list_organizations
     for name in (
         "archive_stack",
         "run_stack_operation",
@@ -378,6 +460,7 @@ async def test_stacks_toolset(config, client):
         "detach_stack_collection",
         "delete_state_backend",
         "remove_stack_identity",
+        "remove_stack_permission",
     ):
         assert tools[name].annotations.destructive_hint is True, name
     for name in ("create_stack", "set_stack_variable", "attach_stack_collection"):
@@ -421,3 +504,12 @@ async def test_identity_tool_says_identifiers_only(server):
         assert setting in schema
     guide = list(await server.read_resource("bentra://guides/infrastructure"))[0].content
     assert "set_stack_identity" in guide and "operation:<plan|apply>" in guide
+
+
+async def test_set_stack_permission_needs_exactly_one_principal(server, bentra):
+    for arguments in ({}, {"user_id": "1", "group_id": GROUP}):
+        with pytest.raises(ToolError, match="exactly one"):
+            await server.call_tool(
+                "set_stack_permission", {"stack_id": STACK, "role": "editor", **arguments}
+            )
+    assert bentra.calls == []
