@@ -28,8 +28,8 @@ Bentra never gives those scopes to an agent's token and there are no tools for t
 | `read:modules` | The module registry: modules, versions, actions (with the auth each module accepts), publications |
 | `manage:modules` | Register modules, change their source and details, refresh them |
 | `publish:modules` | Validate modules, choose the active version, deprecate or revoke versions (releases come from `version` in module.yaml) |
-| `read:stacks` | Stacks: their runs, plan summaries and changes, resources, outputs, variables (never a secret value), attached collections and state version metadata |
-| `manage:stacks` | Create stacks, change their settings, variables and attached collections, archive them |
+| `read:stacks` | Stacks: their runs, plan summaries and changes, resources, outputs, variables (never a secret value), attached collections, role grants and state version metadata |
+| `manage:stacks` | Create stacks, change their settings, variables, roles and attached collections, archive them |
 | `operate:stacks` | Queue validate, plan, apply, refresh and destroy on stacks (approving a plan is `manage:runs`) |
 | `read:state_backends` / `manage:state_backends` | Read / create, change and delete the organization's state backends (settings only, never credentials) |
 | `delete:workflows` / `delete:variables` / `delete:workspaces` | Delete workflows, variable collections and variables, workspaces (opt-in) |

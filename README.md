@@ -105,7 +105,7 @@ permissions.
   members, invitations, workspaces, groups), `audit` (the organization audit log,
   Enterprise: `list_audit_events`), `modules` (the module registry: inspect,
   register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules),
-  `stacks` (Infrastructure stacks: create, change and archive them, queue validate, plan,
+  `stacks` (Terraform and OpenTofu stacks: create them from a repository, change and archive them, give stack roles, queue validate, plan,
   apply, refresh and destroy, read their plans, resources, outputs and state version history,
   their variables, attached collections and cloud identities (secretless sign-in: Bentra-issued
   OIDC tokens or the runner's own identity), and the organization's state backends; a plan
@@ -125,7 +125,7 @@ permissions.
   overwrites, publishing, archiving, removals and approvals are marked destructive.
 - **Resources**: `bentra://schemas/form`, the JSON schema `form.yml` must satisfy;
   `bentra://schemas/module` for a module's `module.yaml`; `bentra://guides/modules`;
-  `bentra://guides/infrastructure` (Infrastructure workflows and stacks);
+  `bentra://guides/infrastructure` (stacks);
   task guides `bentra://guides/create-workflow` (repo or Bentra-stored, version pinning,
   approvers, schedule, portal listing), `bentra://guides/requests` (lifecycle, approvals,
   comments, debugging runs), `bentra://guides/set-up-portal` and

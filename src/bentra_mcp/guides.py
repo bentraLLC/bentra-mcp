@@ -458,49 +458,75 @@ then add a step to `workflow.yml`:
 """
 
 INFRASTRUCTURE = """\
-# Infrastructure stacks
+# Stacks
 
-An Infrastructure (`iac`) workflow is a Terraform or OpenTofu template. A **stack** is one
-persistent instance of it: the workflow's code at a pinned version, with its own variables,
-state, resources and outputs. Team plan and above (Beta: try it on non-production
-infrastructure first).
+A **stack** is one Terraform or OpenTofu deployment: its own code (a directory of a
+repository, on a branch or tag), engine and version, state, variables, roles, resources,
+outputs and run history. Stacks belong to a workspace, not to a workflow. Team plan and
+above (Beta: try it on non-production infrastructure first).
 
-## 1. Create the Infrastructure workflow
-create_workflow with `workflow_type: iac` (Bentra-stored or from a repository, as in
-bentra://guides/create-workflow). Bentra-stored ones start with `workflow.yml` and `main.tf`:
+## 1. Create a stack
+- **By hand**: create_stack(workspace, name, connector_id, repository, ref, engine,
+  engine_version, directory, ...). Find the parts with list_connectors, list_repositories
+  (`html_url`) and list_repository_refs. Needs a workspace Owner. Creating queues nothing;
+  Bentra packs the source before the first run.
+- **From a workflow**: a `stack:` step creates a stack and queues its first run; the
+  workflow's run waits for that run, then continues. A workflow may have any number of
+  `stack:` steps, with ordinary steps before and after:
 
-    infrastructure:
-      engine: opentofu              # terraform (up to 1.5.7) or opentofu
-      version: "1.8.5"              # exact release
-      state_backend: prod-state     # optional: a state backend, by name
-      collections: [azure-prod]     # optional: collections attached to each new stack
-    steps:
-      - id: plan
-        name: Plan
-        infrastructure: plan
-      - name: Apply
-        if: steps.plan.outputs.has_changes == true
-        approval:
-          message: "Review the plan, then approve to apply it."
-        infrastructure: apply
+      steps:
+        - id: ipam
+          run: ./reserve.sh            # writes cidr to $BENTRA_OUTPUT_FILE
+        - id: network
+          name: Create network stack
+          stack:
+            name: "${{ inputs.env }}-network"
+            source:
+              connector: infra-git     # a connector usable in the workspace, by name
+              repository: https://git.example.test/acme/infra
+              ref: main                # ref_type: branch (default) or tag
+              directory: envs/network
+            engine: opentofu
+            engine_version: "1.8.5"
+            state_backend: prod-state  # optional: Bentra-managed when left out
+            variables:
+              cidr: "${{ steps.ipam.outputs.cidr }}"
+            collections: [cloud-prod]
+            tags: ["env:${{ inputs.env }}"]
+            auto_apply: false          # the stack's lasting setting
+            permissions:
+              admins: ["group:platform"]
+              editors: [requester]
+            initial_run:
+              operation: apply         # plan or apply (default apply)
+              auto_apply: true         # this first run only
+            timeout_minutes: 120
+        - run: ./register.sh "${{ steps.network.outputs.stack.id }}"
+
+  Values may read `${{ inputs.<field> }}` and earlier steps' outputs, never `vars`. A
+  password answer may only go into a variable, which becomes a secret variable.
+  `initial_run.auto_apply` applies the first run without approval and nothing after it: a
+  later apply waits for approval unless the stack's own `auto_apply` is on. The step's
+  outputs are `conclusion`, `run_id`, `url` and `stack` (`id`, `name`, `status`, `url` and
+  the outputs that are not sensitive). A first run that fails fails the step. Needs runner
+  0.27.0+. validate_workflow checks the block before publish_version.
 
 With Bentra-managed state, keep `terraform { backend "http" {} }` in the code: Bentra fills
-in the address and credentials for every run. validate_workflow, then publish_version: a
-stack runs the published version that was active when it was created.
+in the address and credentials for every run.
 
-## 2. Create a stack
-- **From a request**: give the workflow a `form.yml`, and in `infrastructure:` set
-  `stack: {mode: create, name: "app-${{ inputs.env }}"}` and `variables:` (values may use
-  `${{ inputs.<field> }}`). When an approved request runs, it creates its stack. A
-  password answer may only go into a variable, which becomes a secret variable.
-- **By hand**: create_stack(workflow_id, name, ...). Creating queues nothing.
+## 2. Who can do what
+Workspace members can read a stack. Its **editors** change settings and variables, queue
+operations and approve plans; its **admins** also manage roles and the state history. The
+workspace's Owners are admins of every stack in it. list_stack_permissions,
+set_stack_permission (user or group, `admin` or `editor`), remove_stack_permission; a
+`stack:` step's `permissions:` grants them when it creates the stack.
 
 ## 3. Choose where the state lives (fixed at creation)
 - **Bentra-managed** (default): every write is a version (list_stack_state_versions),
   encrypted at rest, with locking.
 - **A state backend**: the organization's own Azure Storage, S3 or GCS
   (list_state_backends; create_state_backend for owners and admins). Pass it as
-  `state_backend` to create_stack, or name it in the workflow. Bentra never stores, reads or
+  `state_backend` to create_stack, or name it in the `stack:` step. Bentra never stores, reads or
   versions that state.
 
 ## 4. Credentials: secretless first
@@ -542,8 +568,8 @@ When it stops for approval (status `needs_approval`): list_stack_plans / get_sta
 the counts and changed addresses; show them to the user, and only on their word call
 **approve_run** on that run (reject_run discards the plan). A plan expires 72 hours after it
 was made and is refused once the state has moved on; queue a new operation then. With
-auto-apply on (update_stack `auto_apply`, or the workflow's setting) apply and refresh
-skip the approval; destroy never does.
+auto-apply on (update_stack `auto_apply`) apply and refresh skip the approval; destroy never
+does.
 
 ## 6. Read what it holds
 get_stack (status, state, latest run), list_stack_resources (addresses, no attribute
@@ -555,8 +581,8 @@ never had state, can be archived.
 
 ## Not available to an agent
 Downloading a stack's state or rolling it back: state holds secrets in plaintext, so Bentra
-never gives those scopes to an agent's token and there are no tools for them. A workflow
-admin does it in Bentra.
+never gives those scopes to an agent's token and there are no tools for them. A stack admin
+does it in Bentra.
 """
 
 GUIDES = {
@@ -565,5 +591,5 @@ GUIDES = {
     "set-up-portal": ("Set up the request portal", SET_UP_PORTAL),
     "administration": ("Administer an organization", ADMINISTRATION),
     "modules": ("Build, release and use modules", MODULES),
-    "infrastructure": ("Run infrastructure stacks", INFRASTRUCTURE),
+    "infrastructure": ("Create and run stacks", INFRASTRUCTURE),
 }
