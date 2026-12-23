@@ -46,6 +46,7 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "update_stack": {"name": "Renamed"},
     "update_stack_variable": {"hcl": True},
     "update_state_backend": {"name": "Renamed"},
+    "set_stack_permission": {"user_id": "42"},
     "set_stack_identity": {
         "cloud": "aws",
         "config": {"role_arn": "arn:aws:iam::123456789012:role/x"},
