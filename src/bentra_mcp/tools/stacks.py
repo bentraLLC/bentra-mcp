@@ -1,6 +1,7 @@
-"""Infrastructure stacks: persistent instances of an Infrastructure (iac) workflow, with their
-variables, attached collections, operations (validate, plan, apply, refresh, destroy), saved
-plans, resources and outputs; and the organization's state backends.
+"""Stacks: Terraform or OpenTofu deployments, each with its own code (a repository source),
+state, variables, roles and run history: their attached collections, operations (validate,
+plan, apply, refresh, destroy), saved plans, resources and outputs; and the organization's
+state backends.
 
 There is deliberately no tool to download a stack's state or roll it back. State holds secrets
 in plaintext, and those two endpoints need scopes Bentra never delegates to an AI agent's token
@@ -25,6 +26,13 @@ StackStatus = Literal[
     "new", "in_progress", "needs_approval", "applied", "failed", "destroyed", "archived"
 ]
 Operation = Literal["validate", "plan", "apply", "refresh", "destroy"]
+StackRole = Annotated[
+    Literal["admin", "editor"],
+    Field(
+        description="editor: change settings and variables, queue operations, approve plans. "
+        "admin: also roles and state history. The workspace's Owners are admins anyway."
+    ),
+]
 Category = Annotated[
     Literal["terraform", "env"],
     Field(
@@ -92,7 +100,6 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def list_stacks(
         status: StackStatus | None = None,
-        workflow_id: Annotated[str | None, Field(description="Only this workflow's.")] = None,
         workspace: Annotated[str | None, Field(description="Only this workspace (slug).")] = None,
         tags: Annotated[
             list[str] | None, Field(description='A stack must carry every one, e.g. ["env:prod"].')
@@ -102,14 +109,13 @@ def build(client: BentraClient) -> list[ToolSpec]:
         page_size: PageSize = 25,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Stacks you can see (those of the Infrastructure workflows you can see), newest
-        first: status, engine, workflow, workspace, tags, `state_managed`, `resource_count`.
+        """Stacks you can see (those of your workspaces), newest first: status, engine,
+        workspace, tags, `state_managed`, `resource_count`.
         Paginated (`count`, `next`, `results`)."""
         return await client.get(
             org,
             "stacks/",
             status=status,
-            workflow=uid(workflow_id, "workflow_id") if workflow_id else None,
             workspace=workspace,
             tag=tags or None,
             q=query or None,
@@ -118,16 +124,14 @@ def build(client: BentraClient) -> list[ToolSpec]:
         )
 
     async def get_stack(stack_id: StackId, org: Org = None) -> dict[str, Any]:
-        """One stack: settings, status, engine, workflow and pinned version, runner pool,
-        where its state lives (`state`: Bentra-managed with its serial, or a state backend and
-        key), `auto_apply` (stored; null follows the workflow) and `effective_auto_apply`,
-        attached `collections` and `latest_run`."""
+        """One stack: settings, status, engine and version, `source` (connector, repository,
+        branch or tag, directory), runner pool, where its state lives (`state`:
+        Bentra-managed with its serial, or a state backend and key), `auto_apply`, attached
+        `collections`, `latest_run` and `created_by`."""
         return await client.get(org, stack(stack_id))
 
     async def create_stack(
-        workflow_id: Annotated[
-            str, Field(description="UUID of an Infrastructure (iac) workflow with a version.")
-        ],
+        workspace: Annotated[str, Field(description="The workspace (slug) the stack belongs to.")],
         name: Annotated[
             str,
             Field(
@@ -137,6 +141,25 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 "or digit.",
             ),
         ],
+        connector_id: Annotated[
+            str, Field(description="The connector that reads the code (list_connectors).")
+        ],
+        repository: Annotated[
+            str,
+            Field(description="The repository's https URL (list_repositories gives `html_url`)."),
+        ],
+        ref: Annotated[
+            str, Field(min_length=1, description="The branch or tag (list_repository_refs).")
+        ],
+        engine: Literal["opentofu", "terraform"],
+        engine_version: Annotated[
+            str,
+            Field(description='Exact release, e.g. "1.8.5" (Terraform up to 1.5.7).'),
+        ],
+        ref_type: Literal["branch", "tag"] = "branch",
+        directory: Annotated[
+            str, Field(description="The deployment root in the repository; empty = top level.")
+        ] = "",
         description: Annotated[str, Field(max_length=2000)] = "",
         tags: Tags | None = None,
         variables: Annotated[
@@ -147,8 +170,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
             str | None,
             Field(
                 description="A state backend's id or name (list_state_backends) to keep the "
-                "state in your own storage. Omit for Bentra-managed state (or the backend the "
-                "workflow names). Can't be changed later."
+                "state in your own storage. Omit for Bentra-managed state. Can't be changed "
+                "later."
             ),
         ] = None,
         state_key: Annotated[
@@ -162,25 +185,46 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 description="Variable collection UUIDs to attach (e.g. cloud settings).",
             ),
         ] = None,
+        runner_pool_id: Annotated[
+            str | None,
+            Field(description="Runner pool to run on (list_runner_pools; org admins only)."),
+        ] = None,
+        auto_apply: Annotated[
+            bool,
+            Field(description="Apply and refresh without approval. A destroy always stops."),
+        ] = False,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Create a stack of an Infrastructure workflow, pinned to its active version. Queues
-        nothing: start an operation next (run_stack_operation, usually `plan`). A request of
-        an Infrastructure workflow creates its stack by itself when it runs; use this for a
-        stack made by hand. Team plan and above. Confirm the name, state location and
-        variables with the user first."""
+        """Create a stack from a repository: the code at `directory` on `ref`, run with the
+        given engine. Needs a workspace Owner. Bentra packs the source before the first run.
+        Queues nothing: start an operation next (run_stack_operation, usually `plan`). A
+        workflow can also create stacks with a `stack:` step (bentra://guides/infrastructure).
+        Team plan and above. Confirm the source, name, state location and variables with the
+        user first."""
         body: dict[str, Any] = {
-            "workflow_id": uid(workflow_id, "workflow_id"),
+            "workspace": workspace,
             "name": name,
+            "engine": engine,
+            "engine_version": engine_version,
+            "source": {
+                "connector_id": uid(connector_id, "connector_id"),
+                "repository": repository,
+                "ref": ref,
+                "ref_type": ref_type,
+                "directory": directory,
+            },
             "description": description,
             "tags": tags or [],
             "variables": [v.model_dump() for v in variables or []],
             "collections": [uid(c, "collection id") for c in collections or []],
+            "auto_apply": auto_apply,
         }
         if state_backend:
             body["state_backend"] = state_backend
         if state_key:
             body["state_key"] = state_key
+        if runner_pool_id:
+            body["runner_pool"] = uid(runner_pool_id, "runner_pool_id")
         return _without_secret_values(await client.post(org, "stacks/", body))
 
     async def update_stack(
@@ -191,32 +235,31 @@ def build(client: BentraClient) -> list[ToolSpec]:
         runner_pool_id: Annotated[
             str | None, Field(description="Runner pool to run on (list_runner_pools).")
         ] = None,
-        use_workflow_runner_pool: Annotated[
-            bool, Field(description="Clear the stack's pool: follow the workflow's.")
+        use_default_runner_pool: Annotated[
+            bool, Field(description="Clear the stack's pool: use the organization's default.")
         ] = False,
         auto_apply: Annotated[
-            Literal["on", "off", "workflow"] | None,
+            bool | None,
             Field(
-                description="on: apply and refresh run without approval. off: they stop for "
-                "approval. workflow: follow the workflow's setting. A destroy always stops "
-                "for approval."
+                description="true: apply and refresh run without approval. false: they stop "
+                "for approval. A destroy always stops for approval."
             ),
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
         """Change a stack's name, description, tags, runner pool or auto-apply. Only what you
-        pass changes. The engine, version and state location never change here."""
+        pass changes. The source, engine, version and state location never change here."""
         body: dict[str, Any] = {
             k: v
             for k, v in {"name": name, "description": description, "tags": tags}.items()
             if v is not None
         }
-        if use_workflow_runner_pool:
+        if use_default_runner_pool:
             body["runner_pool"] = None
         elif runner_pool_id:
             body["runner_pool"] = uid(runner_pool_id, "runner_pool_id")
         if auto_apply is not None:
-            body["auto_apply"] = {"on": True, "off": False, "workflow": None}[auto_apply]
+            body["auto_apply"] = auto_apply
         if not body:
             raise ToolError("Pass at least one change.")
         return await client.patch(org, stack(stack_id), body)
@@ -410,6 +453,50 @@ def build(client: BentraClient) -> list[ToolSpec]:
             org, f"{stack(stack_id)}collections/{uid(collection_id, 'collection_id')}/"
         )
 
+    # -- roles ---------------------------------------------------------------------------
+
+    async def list_stack_permissions(stack_id: StackId, org: Org = None) -> dict[str, Any]:
+        """Who holds a role on the stack: each grant's `id`, `role` (admin or editor) and
+        `principal` (a user with email, or a group with name). The workspace's Owners are
+        admins without a grant; other workspace members can only read the stack."""
+        return await client.get(org, stack(stack_id) + "permissions/")
+
+    async def set_stack_permission(
+        stack_id: StackId,
+        role: StackRole,
+        user_id: Annotated[
+            str | None, Field(description="A workspace member's user id (list_workspace_members).")
+        ] = None,
+        group_id: Annotated[
+            str | None, Field(description="A group with access to the workspace (list_groups).")
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Give a user or a group a role on the stack, replacing any role they had. Pass
+        exactly one of user_id or group_id. Needs the stack's admin role. Confirm with the
+        user."""
+        if (user_id is None) == (group_id is None):
+            raise ToolError("Pass exactly one of user_id or group_id.")
+        principal = (
+            {"type": "user", "id": user_id}
+            if user_id is not None
+            else {"type": "group", "id": uid(group_id, "group_id")}
+        )
+        return await client.post(
+            org, stack(stack_id) + "permissions/", {"role": role, "principal": principal}
+        )
+
+    async def remove_stack_permission(
+        stack_id: StackId,
+        grant_id: Annotated[str, Field(description="The grant's `id` (list_stack_permissions).")],
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Take a role on the stack away. Needs the stack's admin role. Confirm with the
+        user."""
+        return await client.delete(
+            org, f"{stack(stack_id)}permissions/{uid(grant_id, 'grant_id')}/"
+        )
+
     # -- cloud identities ----------------------------------------------------------------
 
     async def list_stack_identities(stack_id: StackId, org: Org = None) -> dict[str, Any]:
@@ -554,6 +641,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(list_stack_identities),
         write(set_stack_identity, idempotent=True),
         destructive(remove_stack_identity, idempotent=True),
+        read(list_stack_permissions),
+        write(set_stack_permission, idempotent=True),
+        destructive(remove_stack_permission, idempotent=True),
         read(list_state_backends),
         read(get_state_backend),
         write(create_state_backend),
