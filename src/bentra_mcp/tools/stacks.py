@@ -104,13 +104,17 @@ def build(client: BentraClient) -> list[ToolSpec]:
         tags: Annotated[
             list[str] | None, Field(description='A stack must carry every one, e.g. ["env:prod"].')
         ] = None,
-        query: Annotated[str, Field(description="Search name and description.")] = "",
+        project: Annotated[
+            str | None,
+            Field(description='Only this project\'s (UUID, list_projects), or "none".'),
+        ] = None,
+        query: Annotated[str, Field(description="Search name, description and tags.")] = "",
         page: Page = 1,
         page_size: PageSize = 25,
         org: Org = None,
     ) -> dict[str, Any]:
         """Stacks you can see (those of your workspaces), newest first: status, engine,
-        workspace, tags, `state_managed`, `resource_count`.
+        workspace, project, tags, `state_managed`, `resource_count`.
         Paginated (`count`, `next`, `results`)."""
         return await client.get(
             org,
@@ -118,6 +122,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
             status=status,
             workspace=workspace,
             tag=tags or None,
+            project=uid(project, "project") if project and project != "none" else project,
             q=query or None,
             page=page,
             page_size=page_size,
@@ -193,6 +198,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
             bool,
             Field(description="Apply and refresh without approval. A destroy always stops."),
         ] = False,
+        project_id: Annotated[
+            str | None, Field(description="Project to put it in (list_projects).")
+        ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
         """Create a stack from a repository: the code at `directory` on `ref`, run with the
@@ -225,6 +233,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
             body["state_key"] = state_key
         if runner_pool_id:
             body["runner_pool"] = uid(runner_pool_id, "runner_pool_id")
+        if project_id:
+            body["project"] = uid(project_id, "project_id")
         return _without_secret_values(await client.post(org, "stacks/", body))
 
     async def update_stack(
@@ -238,6 +248,12 @@ def build(client: BentraClient) -> list[ToolSpec]:
         use_default_runner_pool: Annotated[
             bool, Field(description="Clear the stack's pool: use the organization's default.")
         ] = False,
+        project_id: Annotated[
+            str | None, Field(description="Move it to this project (list_projects).")
+        ] = None,
+        remove_from_project: Annotated[
+            bool, Field(description="Take it out of its project.")
+        ] = False,
         auto_apply: Annotated[
             bool | None,
             Field(
@@ -247,8 +263,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Change a stack's name, description, tags, runner pool or auto-apply. Only what you
-        pass changes. The source, engine, version and state location never change here."""
+        """Change a stack's name, description, tags, project, runner pool or auto-apply. Only
+        what you pass changes. The source, engine, version and state location never change
+        here."""
         body: dict[str, Any] = {
             k: v
             for k, v in {"name": name, "description": description, "tags": tags}.items()
@@ -258,6 +275,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
             body["runner_pool"] = None
         elif runner_pool_id:
             body["runner_pool"] = uid(runner_pool_id, "runner_pool_id")
+        if remove_from_project:
+            body["project"] = None
+        elif project_id:
+            body["project"] = uid(project_id, "project_id")
         if auto_apply is not None:
             body["auto_apply"] = auto_apply
         if not body:

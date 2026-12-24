@@ -30,6 +30,7 @@ from .tools import (
     files,
     modules,
     org,
+    projects,
     read,
     requests,
     runs,
@@ -53,7 +54,7 @@ TOOLSET_BUILDERS = {
     "admin": admin.build,
     "audit": audit.build,
     "modules": modules.build,
-    "stacks": stacks.build,
+    "stacks": lambda client: [*stacks.build(client), *projects.build(client)],
     "account": account.build,
 }
 

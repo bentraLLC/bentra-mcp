@@ -452,7 +452,7 @@ async def test_bad_ids_never_reach_the_url(server, bentra):
 async def test_stacks_toolset(config, client):
     server = build_server(replace(config, toolsets=("stacks",)), client)
     tools = {t.name: t for t in await server.list_tools()}
-    assert len(tools) == 31  # 30 stack tools and list_organizations
+    assert len(tools) == 35  # 30 stack tools, 4 project tools and list_organizations
     for name in (
         "archive_stack",
         "run_stack_operation",
