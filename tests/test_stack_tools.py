@@ -452,7 +452,7 @@ async def test_bad_ids_never_reach_the_url(server, bentra):
 async def test_stacks_toolset(config, client):
     server = build_server(replace(config, toolsets=("stacks",)), client)
     tools = {t.name: t for t in await server.list_tools()}
-    assert len(tools) == 35  # 30 stack tools, 4 project tools and list_organizations
+    assert len(tools) == 39  # 30 stack tools, 8 project tools and list_organizations
     for name in (
         "archive_stack",
         "run_stack_operation",
@@ -480,7 +480,12 @@ async def test_stacks_toolset(config, client):
 async def test_infrastructure_guide(server):
     contents = list(await server.read_resource("bentra://guides/infrastructure"))
     text = contents[0].content
-    for expected in ("approve_run", "run_stack_operation", "attach_stack_collection"):
+    for expected in (
+        "approve_run",
+        "run_stack_operation",
+        "attach_stack_collection",
+        "grant_project_role",
+    ):
         assert expected in text
     assert "bentra://guides/infrastructure" in server.instructions
 
