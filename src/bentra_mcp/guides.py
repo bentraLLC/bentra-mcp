@@ -521,6 +521,18 @@ workspace's Owners are admins of every stack in it. list_stack_permissions,
 set_stack_permission (user or group, `admin` or `editor`), remove_stack_permission; a
 `stack:` step's `permissions:` grants them when it creates the stack.
 
+A role on a **project** counts on every stack in it, on top of any role on the stack:
+- `read`: see stacks, runs, state metadata and non-sensitive outputs; never raw state
+- `write`: also run operations, approve plans, set variables, and download or roll back raw
+  state (in Bentra, not here)
+- `maintain`: also create, configure and archive stacks, and manage access up to maintain
+- `admin`: everything, including the admin role, attaching collections and moving stacks
+
+list_project_grants, grant_project_role (user or group), update_project_role,
+revoke_project_role, or `grants` on create_project (workspace Owners). Nobody gives, changes
+or revokes a role above their own (403 `role_above_own`): a project admin or a workspace
+Owner has to do it.
+
 ## 3. Choose where the state lives (fixed at creation)
 - **Bentra-managed** (default): every write is a version (list_stack_state_versions),
   encrypted at rest, with locking.
@@ -581,8 +593,8 @@ never had state, can be archived.
 
 ## Not available to an agent
 Downloading a stack's state or rolling it back: state holds secrets in plaintext, so Bentra
-never gives those scopes to an agent's token and there are no tools for them. A stack admin
-does it in Bentra.
+never gives those scopes to an agent's token and there are no tools for them. A stack admin,
+or someone with the write role or higher on its project, does it in Bentra.
 """
 
 GUIDES = {

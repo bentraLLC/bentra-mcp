@@ -29,6 +29,16 @@ def _detail(response: httpx2.Response) -> str:
     return str(body)[:300]
 
 
+def _code(response: httpx2.Response) -> str | None:
+    """The error's `code` in Bentra's error envelope, if it has one."""
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    code = body.get("code") if isinstance(body, dict) else None
+    return code if isinstance(code, str) else None
+
+
 def _retry_seconds(value: object) -> int | None:
     """A wait from Bentra (the Retry-After header or the body's `retry_after`) as whole
     seconds, or None when it is missing or not a positive number."""
@@ -86,6 +96,9 @@ def error_for(response: httpx2.Response) -> ToolError:
     if status == 402:
         # A plan gate or a lapsed license: Bentra's message names the feature and the plan.
         return ToolError(f"Not available on this plan: {detail}")
+    if status == 403 and _code(response) == "role_above_own":
+        # The caller's own role is the limit: a different token or scope wouldn't help.
+        return ToolError(f"Forbidden (role_above_own): {detail}")
     if status == 403:
         return ToolError(
             f"Forbidden: {detail} The API token may be missing a required scope, or your "

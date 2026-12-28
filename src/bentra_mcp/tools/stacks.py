@@ -89,6 +89,20 @@ def _without_secret_values(payload: Any) -> Any:
     return _hide_secret(payload)
 
 
+def _without_sensitive_values(payload: Any) -> Any:
+    """Bentra lists a sensitive output without its value; this makes sure no tool output has
+    one."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        return payload
+    results = [
+        {k: v for k, v in output.items() if k != "value"}
+        if isinstance(output, dict) and output.get("sensitive")
+        else output
+        for output in payload["results"]
+    ]
+    return {**payload, "results": results}
+
+
 def build(client: BentraClient) -> list[ToolSpec]:
     def stack(stack_id: str) -> str:
         return f"stacks/{uid(stack_id, 'stack_id')}/"
@@ -204,7 +218,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         org: Org = None,
     ) -> dict[str, Any]:
         """Create a stack from a repository: the code at `directory` on `ref`, run with the
-        given engine. Needs a workspace Owner. Bentra packs the source before the first run.
+        given engine. Needs a workspace Owner or, in a project, its maintain or admin role
+        (attaching `collections`: admin). Bentra packs the source before the first run.
         Queues nothing: start an operation next (run_stack_operation, usually `plan`). A
         workflow can also create stacks with a `stack:` step (bentra://guides/infrastructure).
         Team plan and above. Confirm the source, name, state location and variables with the
@@ -370,7 +385,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
     ) -> dict[str, Any]:
         """The stack's root module outputs by name. A sensitive output has `sensitive: true`
         and no `value`."""
-        return await client.get(org, stack(stack_id) + "outputs/", page=page, page_size=page_size)
+        return _without_sensitive_values(
+            await client.get(org, stack(stack_id) + "outputs/", page=page, page_size=page_size)
+        )
 
     async def list_stack_state_versions(
         stack_id: StackId, page: Page = 1, page_size: PageSize = 25, org: Org = None
@@ -378,7 +395,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """The history of a Bentra-managed stack's state, newest first: metadata only
         (`serial`, `lineage`, `size`, `sha256`, `source`, `resource_count`, `current`). A
         stack on a state backend has none (409 `state_not_managed`). Downloading or rolling
-        back state is not available to an agent: a workflow admin does it in Bentra."""
+        back state is not available to an agent: a stack admin, or someone with the write role
+        or higher on its project, does it in Bentra."""
         return await client.get(
             org, stack(stack_id) + "state/versions/", page=page, page_size=page_size
         )
@@ -479,7 +497,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def list_stack_permissions(stack_id: StackId, org: Org = None) -> dict[str, Any]:
         """Who holds a role on the stack: each grant's `id`, `role` (admin or editor) and
         `principal` (a user with email, or a group with name). The workspace's Owners are
-        admins without a grant; other workspace members can only read the stack."""
+        admins without a grant. Roles on the stack's project count too and aren't listed here
+        (list_project_grants); everyone else in the workspace can only read the stack."""
         return await client.get(org, stack(stack_id) + "permissions/")
 
     async def set_stack_permission(

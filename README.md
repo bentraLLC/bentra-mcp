@@ -105,7 +105,7 @@ permissions.
   members, invitations, workspaces, groups), `audit` (the organization audit log,
   Enterprise: `list_audit_events`), `modules` (the module registry: inspect,
   register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules),
-  `stacks` (Terraform and OpenTofu stacks: create them from a repository, change and archive them, group them in projects, give stack roles, queue validate, plan,
+  `stacks` (Terraform and OpenTofu stacks: create them from a repository, change and archive them, group them in projects, give stack and project roles (admin, maintain, write, read), queue validate, plan,
   apply, refresh and destroy, read their plans, resources, outputs and state version history,
   their variables, attached collections and cloud identities (secretless sign-in: Bentra-issued
   OIDC tokens or the runner's own identity), and the organization's state backends; a plan
