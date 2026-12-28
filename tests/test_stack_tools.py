@@ -414,6 +414,21 @@ async def test_secret_values_never_appear_in_tool_output(server, bentra):
         assert secret not in result.content[0].text
 
 
+async def test_sensitive_output_values_never_appear_in_tool_output(server, bentra):
+    secret = "s3cr3t-output-from-a-misbehaving-server"
+    bentra.body = {
+        "count": 2,
+        "results": [
+            {"name": "db_password", "type": "string", "sensitive": True, "value": secret},
+            {"name": "region", "type": "string", "sensitive": False, "value": "westeurope"},
+        ],
+    }
+    result = await server.call_tool("list_stack_outputs", {"stack_id": STACK})
+    text = result.content[0].text
+    assert secret not in text
+    assert "db_password" in text and "westeurope" in text
+
+
 async def test_changes_need_something_to_change(server, bentra):
     for tool, arguments in (
         ("update_stack", {"stack_id": STACK}),
