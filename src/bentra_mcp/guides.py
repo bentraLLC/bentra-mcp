@@ -521,7 +521,7 @@ workspace's Owners are admins of every stack in it. list_stack_permissions,
 set_stack_permission (user or group, `admin` or `editor`), remove_stack_permission; a
 `stack:` step's `permissions:` grants them when it creates the stack.
 
-A role on a **project** counts on every stack in it; the higher of the two wins:
+A role on a **project** counts on every stack in it, on top of any role on the stack:
 - `read`: see stacks, runs, state metadata and non-sensitive outputs; never raw state
 - `write`: also run operations, approve plans, set variables, and download or roll back raw
   state (in Bentra, not here)
