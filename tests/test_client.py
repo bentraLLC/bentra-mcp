@@ -33,6 +33,21 @@ async def test_maps_http_errors(client, bentra, status, body, expected):
     assert TOKEN not in str(excinfo.value)
 
 
+async def test_a_role_above_the_callers_own_is_not_blamed_on_the_token(client, bentra):
+    bentra.status = 403
+    bentra.body = {"error": "Only the project's admins can.", "code": "role_above_own"}
+    with pytest.raises(ToolError) as excinfo:
+        await client.get(None, "projects/")
+    assert str(excinfo.value) == "Forbidden (role_above_own): Only the project's admins can."
+
+
+@pytest.mark.parametrize("body", [["nope"], "nope", {"error": "nope", "code": "forbidden"}])
+async def test_other_refusals_keep_the_scope_hint(client, bentra, body):
+    bentra.status, bentra.body = 403, body
+    with pytest.raises(ToolError, match="missing a required scope"):
+        await client.get(None, "projects/")
+
+
 THROTTLED = {
     "error": "Rate limit exceeded: 5,000 requests per hour for this token. "
     "Try again in 12 minutes.",
