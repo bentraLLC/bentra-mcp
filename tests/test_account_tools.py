@@ -169,11 +169,11 @@ CASES = [
     ),
     (
         "assign_user_to_workspace",
-        {"user_id": ADMIN, "organization": ORG, "workspace": "default", "role": "owner"},
+        {"user_id": ADMIN, "organization": ORG, "workspace": "default", "role": "admin"},
         "PUT",
         f"users/{ADMIN}/organizations/{ORG}/workspaces/default/",
         {},
-        {"role": "owner"},
+        {"role": "admin"},
     ),
     (
         "unassign_user_from_workspace",

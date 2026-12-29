@@ -32,6 +32,8 @@ Bentra never gives those scopes to an agent's token and there are no tools for t
 | `manage:stacks` | Create stacks, change their settings, variables, roles and attached collections, archive them; create, change and delete projects and give roles on them |
 | `operate:stacks` | Queue validate, plan, apply, refresh and destroy on stacks (approving a plan is `manage:runs`) |
 | `read:state_backends` / `manage:state_backends` | Read / create, change and delete the organization's state backends (settings only, never credentials) |
+| `read:identity_providers` | Cloud identity providers (identifiers only), where they are available and the subjects a cloud has to trust |
+| `manage:identity_providers` | Create, change and delete cloud identity providers and choose where they are available (selecting one on a stack is `manage:stacks`) |
 | `delete:workflows` / `delete:variables` / `delete:workspaces` | Delete workflows, variable collections and variables, workspaces (opt-in) |
 | `remove:members` | Remove members from the organization or a workspace (opt-in) |
 

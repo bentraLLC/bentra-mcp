@@ -291,48 +291,6 @@ CASES = [
         {"page_size": "100"},
         None,
     ),
-    (
-        "set_stack_identity",
-        {
-            "stack_id": STACK,
-            "cloud": "azure",
-            "config": {"tenant_id": TENANT, "client_id": CLIENT},
-        },
-        "PUT",
-        f"stacks/{STACK}/identities/azure/",
-        {},
-        {"mode": "bentra", "config": {"tenant_id": TENANT, "client_id": CLIENT}},
-    ),
-    (
-        "set_stack_identity",
-        {
-            "stack_id": STACK,
-            "cloud": "oidc",
-            "mode": "bentra",
-            "config": {"env": "VAULT_JWT"},
-            "audience": "vault",
-        },
-        "PUT",
-        f"stacks/{STACK}/identities/oidc/",
-        {},
-        {"mode": "bentra", "config": {"env": "VAULT_JWT"}, "audience": "vault"},
-    ),
-    (
-        "set_stack_identity",
-        {"stack_id": STACK, "cloud": "aws", "mode": "runner", "config": {}},
-        "PUT",
-        f"stacks/{STACK}/identities/aws/",
-        {},
-        {"mode": "runner", "config": {}},
-    ),
-    (
-        "remove_stack_identity",
-        {"stack_id": STACK, "cloud": "gcp"},
-        "DELETE",
-        f"stacks/{STACK}/identities/gcp/",
-        {},
-        None,
-    ),
     ("list_state_backends", {}, "GET", "state-backends/", PAGE_100, None),
     (
         "list_state_backends",
@@ -467,14 +425,15 @@ async def test_bad_ids_never_reach_the_url(server, bentra):
 async def test_stacks_toolset(config, client):
     server = build_server(replace(config, toolsets=("stacks",)), client)
     tools = {t.name: t for t in await server.list_tools()}
-    assert len(tools) == 39  # 30 stack tools, 8 project tools and list_organizations
+    assert len(tools) == 47  # 28 stack, 8 project and 10 identity tools, and list_organizations
     for name in (
         "archive_stack",
         "run_stack_operation",
         "delete_stack_variable",
         "detach_stack_collection",
         "delete_state_backend",
-        "remove_stack_identity",
+        "delete_identity_provider",
+        "clear_stack_identity_provider",
         "remove_stack_permission",
     ):
         assert tools[name].annotations.destructive_hint is True, name
@@ -503,27 +462,6 @@ async def test_infrastructure_guide(server):
     ):
         assert expected in text
     assert "bentra://guides/infrastructure" in server.instructions
-
-
-async def test_identity_cloud_is_a_fixed_choice(server, bentra):
-    with pytest.raises(ToolError):
-        await server.call_tool(
-            "set_stack_identity", {"stack_id": STACK, "cloud": "../state", "config": {}}
-        )
-    with pytest.raises(ToolError):
-        await server.call_tool("remove_stack_identity", {"stack_id": STACK, "cloud": "azure/x"})
-    assert bentra.calls == []
-
-
-async def test_identity_tool_says_identifiers_only(server):
-    tools = {t.name: t for t in await server.list_tools()}
-    description = tools["set_stack_identity"].description
-    assert "never a secret" in description
-    schema = str(tools["set_stack_identity"].input_schema)
-    for setting in ("tenant_id", "role_arn", "workload_identity_provider", "env"):
-        assert setting in schema
-    guide = list(await server.read_resource("bentra://guides/infrastructure"))[0].content
-    assert "set_stack_identity" in guide and "operation:<plan|apply>" in guide
 
 
 async def test_set_stack_permission_needs_exactly_one_principal(server, bentra):
