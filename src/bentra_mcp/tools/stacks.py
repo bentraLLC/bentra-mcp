@@ -201,6 +201,15 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 description="Variable collection UUIDs to attach (e.g. cloud settings).",
             ),
         ] = None,
+        identity_provider_ids: Annotated[
+            list[str] | None,
+            Field(
+                max_length=20,
+                description="Identity providers the runs sign in to clouds with "
+                "(list_identity_providers): for each cloud one, or one for the plan and one "
+                "for the apply. They must be available to the stack's workspace and project.",
+            ),
+        ] = None,
         runner_pool_id: Annotated[
             str | None,
             Field(description="Runner pool to run on (list_runner_pools; org admins only)."),
@@ -243,6 +252,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
             body["state_backend"] = state_backend
         if state_key:
             body["state_key"] = state_key
+        if identity_provider_ids:
+            body["identity_providers"] = [
+                uid(p, "identity provider id") for p in identity_provider_ids
+            ]
         if runner_pool_id:
             body["runner_pool"] = uid(runner_pool_id, "runner_pool_id")
         if project_id:

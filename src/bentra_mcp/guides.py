@@ -469,7 +469,9 @@ above (Beta: try it on non-production infrastructure first).
 ## 1. Create a stack
 - **By hand**: create_stack(workspace, name, connector_id, repository, ref, engine,
   engine_version, directory, ...). Find the parts with list_connectors, list_repositories
-  (`html_url`) and list_repository_refs. Needs a workspace Admin. Creating queues nothing;
+  (`html_url`) and list_repository_refs. Needs a workspace Admin.
+  `identity_provider_ids` selects the identity providers its runs sign in with. Creating queues
+  nothing;
   Bentra packs the source before the first run.
 - **From a workflow**: a `stack:` step creates a stack and queues its first run; the
   workflow's run waits for that run, then continues. A workflow may have any number of
@@ -564,7 +566,8 @@ Set one up:
 2. create_identity_provider(name, cloud, config, ...). Organization admins for the whole
    organization, a workspace's Admins with `workspace`. `phase`: `both` (default), `plan` or
    `apply`, so a plan can sign in with a read-only role. `limited` with workspaces, projects or
-   stacks restricts who can select it; set_identity_provider_availability changes that later.
+   stacks restricts who can select it: a workspace alone means all its stacks, and projects or
+   stacks narrow a workspace that is listed too. set_identity_provider_availability changes it.
 3. get_trust_subjects(scope, id, phase): the issuer and the subject for the cloud's trust, at the
    provider's own phase. The subject is made of ids, so show the user its `names` too:
    `org:<org id>:workspace:<workspace id>:project:<project id|none>:stack:<stack id>`, ending in
