@@ -94,8 +94,9 @@ def _provider_tools(client: BentraClient) -> list[ToolSpec]:
         org: Org = None,
     ) -> dict[str, Any]:
         """Cloud identity providers by name: all of them for organization admins, else those the
-        stacks of your workspaces can use. `config` and `audience` are null for people who only
-        read stacks."""
+        stacks of your workspaces can use. `config` and `audience` are null unless you
+        manage the provider, or are a workspace Admin and it is organization-wide and not
+        limited. People with only a Write or Read role always get null."""
         return await client.get(
             org,
             "identity-providers/",
