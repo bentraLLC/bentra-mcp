@@ -82,13 +82,13 @@ def build(client: BentraClient) -> list[ToolSpec]:
             Field(
                 max_length=50,
                 description="Roles the project starts with, each user or group once "
-                "(workspace Owners only). One that can't be given creates nothing.",
+                "(workspace Admins only). One that can't be given creates nothing.",
             ),
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
         """Create a project to group stacks in. Names are unique in the workspace, whatever
-        their letter case. Workspace Owners and organization admins only. Confirm any `grants`
+        their letter case. Workspace Admins and organization admins only. Confirm any `grants`
         with the user first."""
         body: dict[str, Any] = {
             "name": name,
@@ -105,7 +105,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         description: Annotated[str | None, Field(max_length=500)] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Rename a project or change its description. Its admins, workspace Owners and
+        """Rename a project or change its description. Its admins, workspace Admins and
         organization admins only."""
         body = {
             k: v for k, v in {"name": name, "description": description}.items() if v is not None
@@ -117,16 +117,16 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def delete_project(project_id: ProjectId, org: Org = None) -> dict[str, Any]:
         """Delete a project. Its stacks are kept, without a project; their state, runs,
         variables and resources don't change. The roles given on it go with it. Its admins,
-        workspace Owners and organization admins only. Confirm with the user first."""
+        workspace Admins and organization admins only. Confirm with the user first."""
         return await client.delete(org, project(project_id))
 
     async def list_project_grants(
         project_id: ProjectId, page: Page = 1, page_size: PageSize = 100, org: Org = None
     ) -> dict[str, Any]:
         """Who has a role on a project, oldest first: each grant's `id`, `role`,
-        `principal_type`, `principal_id`, `name` and, for a user, `email`. Workspace Owners are
+        `principal_type`, `principal_id`, `name` and, for a user, `email`. Workspace Admins are
         admins without a grant. For the project's admins and maintainers and the workspace's
-        Owners only."""
+        Admins only."""
         return await client.get(
             org, project(project_id) + "grants/", page=page, page_size=page_size
         )
@@ -139,7 +139,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         org: Org = None,
     ) -> dict[str, Any]:
         """Give a user or group a role on a project, which counts on all its stacks while they
-        are in its workspace. Workspace Owners and the project's admins give any role, its
+        are in its workspace. Workspace Admins and the project's admins give any role, its
         maintainers up to maintain (above: 403 `role_above_own`). Someone who already has one
         is a 409: change it with update_project_role. Confirm with the user first."""
         return await client.post(

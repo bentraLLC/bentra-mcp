@@ -83,7 +83,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def list_approvers(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Designated approvers of a request workflow: users, groups, and group members.
         How many approvals a request needs is `required_approvals` in the settings. Workflow
-        admins, workspace owners and org admins can also approve; they aren't listed."""
+        Admins, the workspace's Admins and org admins can also approve; they aren't listed."""
         return await client.get(org, path(workflow_id, "approvers/"))
 
     async def add_approver(

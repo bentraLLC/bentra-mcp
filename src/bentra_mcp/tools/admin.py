@@ -12,7 +12,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from ..client import BentraClient
-from . import Org, ToolSpec, destructive, form_icons, read, uid, write
+from . import Org, ToolSpec, WorkspaceRole, destructive, form_icons, read, uid, write
 
 # Bentra's limits per portal image (organizations/branding.py MAX_ASSET_BYTES).
 MAX_IMAGE_BYTES = {"icon": 256 * 1024, "logo": 512 * 1024}
@@ -20,13 +20,15 @@ PORTAL_FONTS = Literal["inter", "system", "serif", "ibm_plex_sans", "source_sans
 LOGO_TYPES = {"png": "image/png", "jpeg": "image/jpeg", "jpg": "image/jpeg", "webp": "image/webp"}
 
 OrgRole = Literal["owner", "admin", "member", "requester"]
-WorkspaceRole = Literal["owner", "admin", "member"]
 User = Annotated[str, Field(description="Username or email of an organization member.")]
 Workspace = Annotated[
     str,
     Field(
         description="Workspace slug (list_workspaces).", pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$"
     ),
+]
+WorkspaceGroupId = Annotated[
+    str, Field(description="The access `id` from list_workspace_groups, not the group's UUID.")
 ]
 GroupId = Annotated[str, Field(description="Group UUID (list_groups).")]
 MemberId = Annotated[str, Field(description="Membership `id` from list_members.")]
@@ -270,7 +272,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         description: str = "",
         org: Org = None,
     ) -> dict[str, Any]:
-        """Create a workspace; you join it as owner. Its slug comes from the name."""
+        """Create a workspace; you join it as its Admin. Its slug comes from the name."""
         return await client.post(org, "workspaces/", {"name": name, "description": description})
 
     async def update_workspace(
@@ -281,7 +283,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         description: str | None = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Rename a workspace or change its description."""
+        """Rename a workspace or change its description. Its slug stays."""
         body = {
             k: v for k, v in {"name": name, "description": description}.items() if v is not None
         }
@@ -312,8 +314,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         org: Org = None,
     ) -> dict[str, Any]:
         """Groups with access to a workspace, with their role and `member_count`, paged.
-        Change or remove one with grant_group_workspace_access /
-        revoke_group_workspace_access."""
+        Change or remove one with change_workspace_group_role / remove_workspace_group."""
         return await client.get(org, f"workspaces/{workspace}/groups/", q=query or None, page=page)
 
     async def add_workspace_member(
@@ -332,8 +333,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
     ) -> dict[str, Any]:
         """Add people and/or groups to a workspace at one role, all or nothing. Ones already
         there keep their role (`added_users` / `added_groups` count the new ones). Requestors
-        can't join workspaces. Org owners and admins can do this for any workspace, workspace
-        owners for theirs."""
+        can't join workspaces. Org owners and admins can do this for any workspace, a
+        workspace's Admins for theirs, the admin role included. Confirm with the user before
+        making anyone an admin."""
         if not users and not groups:
             raise ToolError("Pass at least one user or group.")
         return await client.post(
@@ -348,7 +350,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         role: WorkspaceRole,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Change someone's role in a workspace."""
+        """Change someone's role in a workspace: its Admins and org owners and admins. Confirm
+        with the user before making anyone an admin."""
         return await client.patch(
             org,
             f"workspaces/{workspace}/members/{uid(workspace_member_id, 'workspace_member_id')}/",
@@ -364,6 +367,30 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.delete(
             org,
             f"workspaces/{workspace}/members/{uid(workspace_member_id, 'workspace_member_id')}/",
+        )
+
+    async def change_workspace_group_role(
+        workspace: Workspace,
+        workspace_group_id: WorkspaceGroupId,
+        role: WorkspaceRole,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Change the role a group gives its members in a workspace: its Admins and org owners
+        and admins. Confirm with the user before giving a group the admin role."""
+        return await client.patch(
+            org,
+            f"workspaces/{workspace}/groups/{uid(workspace_group_id, 'workspace_group_id')}/",
+            {"role": role},
+        )
+
+    async def remove_workspace_group(
+        workspace: Workspace, workspace_group_id: WorkspaceGroupId, org: Org = None
+    ) -> dict[str, Any]:
+        """Take a group's access to a workspace away; its Admins and org owners and admins. People
+        who are also direct members, or in through another group, stay."""
+        return await client.delete(
+            org,
+            f"workspaces/{workspace}/groups/{uid(workspace_group_id, 'workspace_group_id')}/",
         )
 
     # Groups -----------------------------------------------------------------------------
@@ -520,6 +547,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         write(add_workspace_member),
         write(change_workspace_member_role, idempotent=True),
         destructive(remove_workspace_member, idempotent=True),
+        write(change_workspace_group_role, idempotent=True),
+        destructive(remove_workspace_group, idempotent=True),
         read(list_groups),
         read(get_group),
         read(list_group_members),

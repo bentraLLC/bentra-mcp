@@ -12,7 +12,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from ..client import BentraClient
-from . import ToolSpec, destructive, read, uid, write
+from . import ToolSpec, WorkspaceRole, destructive, read, uid, write
 
 Account = Annotated[
     str | None,
@@ -224,7 +224,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         user_id: UserId,
         organization: OrganizationId,
         workspace: Annotated[str, Field(description="Workspace slug, e.g. default.")],
-        role: Literal["owner", "member"] = "member",
+        role: WorkspaceRole = "member",
         account: Account = None,
     ) -> dict[str, Any]:
         """Give a user a role in a workspace, or change it. They must already be in the
@@ -440,7 +440,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         group_id: GroupId,
         organization: OrganizationId,
         workspace: Annotated[str, Field(description="Workspace slug, e.g. default.")],
-        role: Literal["owner", "member"] = "member",
+        role: WorkspaceRole = "member",
         account: Account = None,
     ) -> dict[str, Any]:
         """Give a group a role in a workspace of an organization it is assigned to."""

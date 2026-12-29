@@ -30,7 +30,7 @@ StackRole = Annotated[
     Literal["admin", "editor"],
     Field(
         description="editor: change settings and variables, queue operations, approve plans. "
-        "admin: also roles and state history. The workspace's Owners are admins anyway."
+        "admin: also roles and state history. The workspace's Admins are admins anyway."
     ),
 ]
 Category = Annotated[
@@ -41,10 +41,6 @@ Category = Annotated[
     ),
 ]
 BackendType = Literal["azurerm", "s3", "gcs"]
-Cloud = Annotated[
-    Literal["azure", "aws", "gcp", "oidc"],
-    Field(description="azure, aws, gcp, or oidc (the bare token, for anything else)."),
-]
 Tags = Annotated[
     list[Annotated[str, Field(min_length=1, max_length=192)]],
     Field(
@@ -64,7 +60,8 @@ BackendConfig = Annotated[
 CHAT_SAFETY_NOTE = (
     "Never ask the user to paste a secret into chat: for credentials prefer attaching a "
     "variable collection the user fills in Bentra (attach_stack_collection), or a cloud "
-    "identity (set_stack_identity). A secret value is write-only and never returned."
+    "identity provider (select_stack_identity_provider). A secret value is write-only and never "
+    "returned."
 )
 
 
@@ -218,7 +215,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         org: Org = None,
     ) -> dict[str, Any]:
         """Create a stack from a repository: the code at `directory` on `ref`, run with the
-        given engine. Needs a workspace Owner or, in a project, its maintain or admin role
+        given engine. Needs a workspace Admin or, in a project, its maintain or admin role
         (attaching `collections`: admin). Bentra packs the source before the first run.
         Queues nothing: start an operation next (run_stack_operation, usually `plan`). A
         workflow can also create stacks with a `stack:` step (bentra://guides/infrastructure).
@@ -496,7 +493,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def list_stack_permissions(stack_id: StackId, org: Org = None) -> dict[str, Any]:
         """Who holds a role on the stack: each grant's `id`, `role` (admin or editor) and
-        `principal` (a user with email, or a group with name). The workspace's Owners are
+        `principal` (a user with email, or a group with name). The workspace's Admins are
         admins without a grant. Roles on the stack's project count too and aren't listed here
         (list_project_grants); everyone else in the workspace can only read the stack."""
         return await client.get(org, stack(stack_id) + "permissions/")
@@ -540,55 +537,13 @@ def build(client: BentraClient) -> list[ToolSpec]:
     # -- cloud identities ----------------------------------------------------------------
 
     async def list_stack_identities(stack_id: StackId, org: Org = None) -> dict[str, Any]:
-        """How the stack's runs sign in to each cloud, by cloud: `mode`, `audience` and the
-        `config` identifiers. None of it is secret."""
+        """How the stack's next run signs in to each cloud: the selected `provider`, or one for
+        the plan and one for the apply (`slot`), and per setting the value, the environment
+        variable that overrides it and where the value comes from. `missing_phase`: the cloud has
+        no provider for that phase, so a run that needs it fails. `problem`: why it can't sign in.
+        Secret values are never returned; people who only read the stack see names. Change it with
+        select_stack_identity_provider / clear_stack_identity_provider."""
         return await client.get(org, stack(stack_id) + "identities/", page_size=100)
-
-    async def set_stack_identity(
-        stack_id: StackId,
-        cloud: Cloud,
-        config: Annotated[
-            dict[str, str],
-            Field(
-                description="The whole set of settings (replaces it; nothing is merged). "
-                "azure: tenant_id, client_id (required), subscription_id. aws: role_arn "
-                "(required), session_name, region. gcp: workload_identity_provider (required), "
-                "service_account. oidc: audience (required), env (the variable the runner "
-                "exports the token as). Mode runner: all optional hints."
-            ),
-        ],
-        mode: Annotated[
-            Literal["bentra", "runner"],
-            Field(
-                description="bentra: each run gets a 10-minute Bentra-issued OIDC token that "
-                "the runner exchanges with the cloud (the cloud trusts Bentra's issuer for "
-                "this stack). runner: the runner's own managed or workload identity; Bentra "
-                "issues nothing (not for oidc)."
-            ),
-        ] = "bentra",
-        audience: Annotated[
-            str | None,
-            Field(max_length=255, description="Replace the cloud's default audience."),
-        ] = None,
-        org: Org = None,
-    ) -> dict[str, Any]:
-        """Create or replace the stack's identity for one cloud, so its runs sign in with no
-        stored secret. Only identifiers go here (tenant, client and subscription ids, a role
-        ARN, a provider path): never a secret, key, password or token (refused with
-        `credential_not_allowed`). In mode bentra the user must also create the trust in the
-        cloud for the stack's subject `org:<org>:workspace:<workspace>:stack:<stack
-        slug>:operation:<plan|apply>`; see bentra://guides/infrastructure."""
-        body: dict[str, Any] = {"mode": mode, "config": config}
-        if audience:
-            body["audience"] = audience
-        return await client.put(org, f"{stack(stack_id)}identities/{cloud}/", body)
-
-    async def remove_stack_identity(
-        stack_id: StackId, cloud: Cloud, org: Org = None
-    ) -> dict[str, Any]:
-        """Remove the stack's identity for one cloud: its next runs no longer sign in that way
-        and may fail. Also remove the trust in the cloud when the stack is retired."""
-        return await client.delete(org, f"{stack(stack_id)}identities/{cloud}/")
 
     # -- state backends ------------------------------------------------------------------
 
@@ -679,8 +634,6 @@ def build(client: BentraClient) -> list[ToolSpec]:
         write(attach_stack_collection),
         destructive(detach_stack_collection, idempotent=True),
         read(list_stack_identities),
-        write(set_stack_identity, idempotent=True),
-        destructive(remove_stack_identity, idempotent=True),
         read(list_stack_permissions),
         write(set_stack_permission, idempotent=True),
         destructive(remove_stack_permission, idempotent=True),

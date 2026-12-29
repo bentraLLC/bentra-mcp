@@ -260,11 +260,12 @@ Needs the matching admin rights; a refused call means the user lacks them.
   list_invitations, revoke_invitation. change_member_role; making someone a requestor removes
   them from all workspaces and revokes their tokens. remove_member takes them out completely
   (workspaces, groups, roles, tokens). The last owner can't be demoted or removed.
-- Workspaces: create_workspace (you become owner), update_workspace (renaming changes the
-  slug), delete_workspace (empty, non-default only). Members: list_workspace_members
+- Workspaces: create_workspace (you become its Admin), update_workspace (the slug
+  stays), delete_workspace (empty, non-default only). Members: list_workspace_members
   (paged, query), list_workspace_groups, add_workspace_member(users and/or groups, role; org
-  admins for any workspace, workspace owners for theirs), change_workspace_member_role,
-  remove_workspace_member. Requestors can't join workspaces.
+  admins for any workspace, a workspace's Admins for theirs), change_workspace_member_role,
+  remove_workspace_member, change_workspace_group_role, remove_workspace_group. The roles
+  are admin and member. Requestors can't join workspaces.
 - Groups: create_group (you become owner), add_group_member (users and/or groups) /
   remove_group_member, add_group_owner / remove_group_owner (owners manage members; groups
   can't be owners), grant_group_workspace_access
@@ -468,7 +469,7 @@ above (Beta: try it on non-production infrastructure first).
 ## 1. Create a stack
 - **By hand**: create_stack(workspace, name, connector_id, repository, ref, engine,
   engine_version, directory, ...). Find the parts with list_connectors, list_repositories
-  (`html_url`) and list_repository_refs. Needs a workspace Owner. Creating queues nothing;
+  (`html_url`) and list_repository_refs. Needs a workspace Admin. Creating queues nothing;
   Bentra packs the source before the first run.
 - **From a workflow**: a `stack:` step creates a stack and queues its first run; the
   workflow's run waits for that run, then continues. A workflow may have any number of
@@ -517,7 +518,7 @@ in the address and credentials for every run.
 ## 2. Who can do what
 Workspace members can read a stack. Its **editors** change settings and variables, queue
 operations and approve plans; its **admins** also manage roles and the state history. The
-workspace's Owners are admins of every stack in it. list_stack_permissions,
+workspace's Admins are admins of every stack in it. list_stack_permissions,
 set_stack_permission (user or group, `admin` or `editor`), remove_stack_permission; a
 `stack:` step's `permissions:` grants them when it creates the stack.
 
@@ -529,9 +530,9 @@ A role on a **project** counts on every stack in it, on top of any role on the s
 - `admin`: everything, including the admin role, attaching collections and moving stacks
 
 list_project_grants, grant_project_role (user or group), update_project_role,
-revoke_project_role, or `grants` on create_project (workspace Owners). Nobody gives, changes
+revoke_project_role, or `grants` on create_project (workspace Admins). Nobody gives, changes
 or revokes a role above their own (403 `role_above_own`): a project admin or a workspace
-Owner has to do it.
+Admin has to do it.
 
 ## 3. Choose where the state lives (fixed at creation)
 - **Bentra-managed** (default): every write is a version (list_stack_state_versions),
@@ -542,23 +543,44 @@ Owner has to do it.
   versions that state.
 
 ## 4. Credentials: secretless first
-Give the stack a cloud identity (set_stack_identity; list_stack_identities,
-remove_stack_identity). It holds identifiers only, never a secret:
+An **identity provider** says how stacks sign in to one cloud account. It is defined once, for
+the organization or for one workspace, and selected on each stack. It holds identifiers only,
+never a secret:
 - azure: `tenant_id`, `client_id`, `subscription_id`
 - aws: `role_arn`, `session_name`, `region`
 - gcp: `workload_identity_provider`, `service_account`
-- oidc (anything else that accepts an OIDC token): `audience`, `env`
+- oidc (anything else that accepts an OIDC token): `env`, and an `audience`
 
 Two modes:
 - `bentra` (default): Bentra is an OIDC issuer and gives each run a 10-minute token; the
   runner exchanges it with the cloud for the cloud's own short-lived credentials. The user
-  creates the trust once in the cloud: issuer `https://app.bentralabs.com` (hosted; a
-  self-hosted Bentra's own URL), the cloud's audience, and the stack's exact subject
-  `org:<org>:workspace:<workspace>:stack:<stack slug>:operation:<plan|apply>`. Never trust
-  the issuer alone.
+  creates the trust once in the cloud (step 3 below).
 - `runner`: the runner's own managed or workload identity (AKS workload identity, an Azure
   managed identity, EKS IRSA / Pod Identity, an EC2 instance profile, GKE workload
   identity). Bentra issues nothing; every stack routed to that runner pool can use it.
+
+Set one up:
+1. list_stack_identity_options(stack_id) or list_identity_providers: is there one already?
+2. create_identity_provider(name, cloud, config, ...). Organization admins for the whole
+   organization, a workspace's Admins with `workspace`. `phase`: `both` (default), `plan` or
+   `apply`, so a plan can sign in with a read-only role. `limited` with workspaces, projects or
+   stacks restricts who can select it; set_identity_provider_availability changes that later.
+3. get_trust_subjects(scope, id, phase): the issuer and the subject for the cloud's trust, at the
+   provider's own phase. The subject is made of ids, so show the user its `names` too:
+   `org:<org id>:workspace:<workspace id>:project:<project id|none>:stack:<stack id>`, ending in
+   `:plan` or `:apply` for a provider with that phase. A project, workspace or organization
+   gives a pattern ending in `*`, for AWS and Google Cloud; Azure matches exact subjects only,
+   one federated credential per stack and phase. Never trust the issuer alone. A pattern ending
+   in `:*` also accepts plan and apply tokens: trust an apply role with its `:apply` pattern.
+4. select_stack_identity_provider(stack_id, cloud, provider_id): one for both, or one for the
+   plan and one for the apply. With only one of the two, runs that need the other fail.
+   clear_stack_identity_provider takes one off. Write access to the stack is enough.
+
+list_stack_identities shows what the next run uses and where each value comes from. A stack or
+collection `env` variable of the setting's name (e.g. `BENTRA_AWS_RUN_ROLE_ARN`) overrides a
+provider's value for that stack, for the plan and the apply. Deleting a provider, or narrowing
+where it is available, is refused while stacks select it and names them: ask the user before
+passing `detach`. A phase can't change while a stack selects the provider.
 
 A state backend also holds settings only: Bentra refuses keys, passwords, access keys, SAS
 tokens and client secrets; the engine reaches it with the same identity. A client secret
