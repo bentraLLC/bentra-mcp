@@ -227,11 +227,16 @@ async def test_a_provider_in_use_names_its_stacks(server, bentra, tool, argument
     bentra.body = {
         "error": "Stacks sign in with this identity provider: network-dev. Clear it there first.",
         "code": "identity_provider_in_use",
-        "stacks": [{"id": STACK, "name": "network-dev", "workspace": "default"}],
-        "stack_count": 1,
+        "stacks": [
+            {"id": STACK, "name": f"stack-{number}", "workspace": "default"} for number in range(50)
+        ],
+        "stack_count": 60,
     }
-    with pytest.raises(ToolError, match="network-dev"):
+    with pytest.raises(ToolError) as refused:
         await server.call_tool(tool, arguments)
+    message = str(refused.value)
+    assert "Stacks (60)" in message and "10 more not listed" in message
+    assert f"stack-49 (workspace default, {STACK})" in message
 
 
 @pytest.mark.parametrize("tool", ["create_identity_provider", "select_stack_identity_provider"])

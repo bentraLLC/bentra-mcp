@@ -29,6 +29,19 @@ def _detail(response: httpx2.Response) -> str:
     return str(body)[:300]
 
 
+def _stacks_in_use(response: httpx2.Response) -> str:
+    """Every stack an `identity_provider_in_use` refusal lists. Its message names only a few,
+    and the user has to agree to all of them before a call that detaches them."""
+    if _code(response) != "identity_provider_in_use":
+        return ""
+    body = response.json()
+    stacks = body.get("stacks") or []
+    names = ", ".join(f"{s['name']} (workspace {s['workspace']}, {s['id']})" for s in stacks)
+    total = body.get("stack_count") or len(stacks)
+    more = f", and {total - len(stacks)} more not listed" if total > len(stacks) else ""
+    return f" Stacks ({total}): {names}{more}." if stacks else ""
+
+
 def _code(response: httpx2.Response) -> str | None:
     """The error's `code` in Bentra's error envelope, if it has one."""
     try:
@@ -108,7 +121,7 @@ def error_for(response: httpx2.Response) -> ToolError:
     if status == 404:
         return ToolError(f"Not found, or you don't have access to it: {detail}")
     if status == 409:
-        return ToolError(f"Conflict: {detail}")
+        return ToolError(f"Conflict: {detail}{_stacks_in_use(response)}")
     if status in (400, 422):
         return ToolError(f"Bentra rejected the request: {detail}")
     if status == 429:

@@ -46,7 +46,7 @@ Config = Annotated[
 ]
 Audience = Annotated[
     str | None,
-    Field(max_length=255, description='Replaces the cloud\'s default audience; "" goes back.'),
+    Field(max_length=512, description='Replaces the cloud\'s default audience; "" goes back.'),
 ]
 Slugs = Annotated[list[str] | None, Field(description="Workspace slugs (list_workspaces).")]
 ProjectIds = Annotated[list[str] | None, Field(description="Project UUIDs (list_projects).")]
@@ -55,7 +55,7 @@ Detach = Annotated[
     bool,
     Field(
         description="Take it off the stacks that would lose it. Their next runs no longer sign in "
-        "with it: only after the user agreed to the stacks a refused call named."
+        "with it: only after the user agreed to every stack the refused call listed."
     ),
 ]
 
@@ -255,7 +255,9 @@ def _availability_tools(client: BentraClient) -> list[ToolSpec]:
         *:apply). Use the provider's own `phase`. AWS and Google Cloud take patterns; Azure
         matches exact subjects only, one federated credential per stack and phase. A pattern for
         both phases also accepts plan and apply tokens. Show the names, but the trust takes the
-        ids. For people who manage identity providers there."""
+        ids. For a limited provider trust only its places (get_identity_provider, `availability`),
+        one subject each, never its whole workspace or organization. For people who manage
+        identity providers there."""
         if scope != "organization" and not id:
             raise ToolError(f"Pass `id`: the {scope} to trust.")
         if scope == "project" and id == "none" and not workspace:
@@ -323,7 +325,7 @@ def _stack_tools(client: BentraClient) -> list[ToolSpec]:
         org: Org = None,
     ) -> dict[str, Any]:
         """Take a cloud's identity provider off a stack: its next runs no longer sign in that way,
-        and a run waiting to apply its plan fails. The provider itself stays. Confirm with the
+        and a run waiting to apply its plan can fail. The provider itself stays. Confirm with the
         user first."""
         params = {"phase": phase} if phase else {}
         return await client.delete(org, f"{_selection(stack_id)}{cloud}/", **params)

@@ -572,6 +572,7 @@ Set one up:
    gives a pattern ending in `*`, for AWS and Google Cloud; Azure matches exact subjects only,
    one federated credential per stack and phase. Never trust the issuer alone. A pattern ending
    in `:*` also accepts plan and apply tokens: trust an apply role with its `:apply` pattern.
+   For a limited provider trust only the places it is limited to, one subject each.
 4. select_stack_identity_provider(stack_id, cloud, provider_id): one for both, or one for the
    plan and one for the apply. With only one of the two, runs that need the other fail.
    clear_stack_identity_provider takes one off. Write access to the stack is enough.
