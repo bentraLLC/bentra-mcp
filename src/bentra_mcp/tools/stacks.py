@@ -215,7 +215,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 max_length=20,
                 description="Identity providers the runs sign in to clouds with "
                 "(list_identity_providers): for each cloud one, or one for the plan and one "
-                "for the apply. They must be available to the stack's workspace and project.",
+                "for the apply. They must be available to the stack's workspace and project. For "
+                "a cloud without one, runs use any cloud credentials set as environment variables "
+                "on the stack, such as ARM_*, AWS_* or GOOGLE_* in its variables or attached "
+                "collections, and otherwise the runner's own identity.",
             ),
         ] = None,
         runner_pool_id: Annotated[
