@@ -228,7 +228,11 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         auto_apply: Annotated[
             bool,
-            Field(description="Apply and refresh without approval. A destroy always stops."),
+            Field(
+                description="Apply and refresh without approval. A destroy always stops. true "
+                "is refused (403 `scope_required`) with the token an AI agent signs in with: "
+                "leave it false and ask the user to turn it on in Bentra."
+            ),
         ] = False,
         project_id: Annotated[
             str | None, Field(description="Project to put it in (list_projects).")
@@ -295,14 +299,20 @@ def build(client: BentraClient) -> list[ToolSpec]:
             bool | None,
             Field(
                 description="true: apply and refresh run without approval. false: they stop "
-                "for approval. A destroy always stops for approval."
+                "for approval. A destroy always stops for approval. true is refused with the "
+                "token an AI agent signs in with; false works."
             ),
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
         """Change a stack's name, description, tags, project, runner pool or auto-apply. Only
         what you pass changes. The source, engine, version and state location never change
-        here."""
+        here.
+
+        Turning auto-apply **on** is refused (403 `scope_required`) with the token an AI agent
+        signs in with, whatever the user's role, and nothing else in the call is saved. Ask
+        the user to turn it on in Bentra (the stack's Settings -> General), or leave it off and
+        approve each plan with approve_run. Turning it off works."""
         body: dict[str, Any] = {
             k: v
             for k, v in {"name": name, "description": description, "tags": tags}.items()
@@ -345,6 +355,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         When an apply, refresh or destroy stops for approval (run status `needs_approval`),
         read the plan (list_stack_plans, get_stack_plan) and show the user what will change;
         only on their word approve it with approve_run on that run (reject_run discards it).
+        A destroy plan is approved by a person in Bentra: give them the run's `url`.
         apply and destroy change real infrastructure, and destroy deletes all of it: confirm
         with the user before queuing either."""
         return await client.post(org, stack(stack_id) + "operations/", {"operation": operation})
