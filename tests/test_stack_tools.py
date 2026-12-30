@@ -218,7 +218,23 @@ CASES = [
         {**PAGE_100, "q": "azurerm_"},
         None,
     ),
+    (
+        "list_stack_resources",
+        {"stack_id": STACK, "type": "net_vpc", "sort": "-provider", "page": 2, "page_size": 20},
+        "GET",
+        f"stacks/{STACK}/resources/",
+        {"type": "net_vpc", "sort": "-provider", "page": "2", "page_size": "20"},
+        None,
+    ),
     ("list_stack_outputs", {"stack_id": STACK}, "GET", f"stacks/{STACK}/outputs/", PAGE_100, None),
+    (
+        "list_stack_outputs",
+        {"stack_id": STACK, "query": "url"},
+        "GET",
+        f"stacks/{STACK}/outputs/",
+        {**PAGE_100, "q": "url"},
+        None,
+    ),
     (
         "list_stack_state_versions",
         {"stack_id": STACK},
@@ -532,3 +548,19 @@ async def test_set_stack_permission_needs_exactly_one_principal(server, bentra):
                 "set_stack_permission", {"stack_id": STACK, "role": "editor", **arguments}
             )
     assert bentra.calls == []
+
+
+async def test_texts_say_what_an_agents_token_cannot_approve(server):
+    """Bentra answers 403 `scope_required` to these from an agent's default token."""
+    tools = {t.name: t for t in await server.list_tools()}
+    for name in ("approve_run", "update_stack"):
+        assert "scope_required" in tools[name].description, name
+        assert "in Bentra" in tools[name].description, name
+    assert "destroy" in tools["approve_run"].description
+    assert "approved by a person" in tools["run_stack_operation"].description
+    for name in ("create_stack", "update_stack"):
+        auto_apply = tools[name].input_schema["properties"]["auto_apply"]
+        assert "refused" in auto_apply["description"], name
+    guide = list(await server.read_resource("bentra://guides/infrastructure"))[0].content
+    assert "**Approve a destroy.**" in guide
+    assert "**Turn auto-apply on**" in guide

@@ -633,16 +633,24 @@ When it stops for approval (status `needs_approval`): list_stack_plans / get_sta
 the counts and changed addresses; show them to the user, and only on their word call
 **approve_run** on that run (reject_run discards the plan). A plan expires 72 hours after it
 was made and is refused once the state has moved on; queue a new operation then. With
-auto-apply on (update_stack `auto_apply`) apply and refresh skip the approval; destroy never
-does.
+auto-apply on, apply and refresh skip the approval; destroy never does.
+
+**Two things a person does in Bentra.** The token an AI agent signs in with can't do them,
+whatever the user's role (403 `scope_required`; don't retry or look for another way):
+- **Approve a destroy.** Show the user the plan and give them the run's `url`
+  (run_stack_operation and list_stack_runs return it) to approve it.
+  You can still queue the destroy, and discard its plan with reject_run.
+- **Turn auto-apply on** (create_stack or update_stack with `auto_apply: true`). Create the
+  stack with it off, then ask the user to turn it on under the stack's Settings -> General.
+  Until then, approve each plan with approve_run on their word. You can turn it off.
 
 ## 6. Read what it holds
 get_stack (status, state, latest run), list_stack_resources (addresses, no attribute
 values), list_stack_outputs (a sensitive output has no value), list_stack_runs.
 
 ## 7. Retire it
-run `destroy`, approve it, then archive_stack. Only a destroyed stack, or a new one that
-never had state, can be archived.
+run `destroy`, have the user approve it in Bentra, then archive_stack. Only a destroyed stack,
+or a new one that never had state, can be archived.
 
 ## Not available to an agent
 Downloading a stack's state or rolling it back: state holds secrets in plaintext, so Bentra

@@ -97,7 +97,13 @@ def build(client: BentraClient) -> list[ToolSpec]:
         and a runner continues from that step. Read get_run's `approval.message` first, and
         only approve when the user has said to: this lets the remaining steps run. Allowed
         for the workflow's editors and admins and, on a request workflow, the form's
-        approvers."""
+        approvers; on a stack's run, for the stack's editors and admins.
+
+        A stack's **destroy** plan can't be approved with the token an AI agent signs in with
+        (403 `scope_required`), even when the user may approve it. Don't retry: show them the
+        plan (get_stack_plan) and the run's `url` (from run_stack_operation or
+        list_stack_runs), and ask them to approve it in Bentra. Approving other plans, and
+        rejecting any, works."""
         return await client.post(org, f"runs/{uid(run_id, 'run_id')}/approve/", {"note": note})
 
     async def reject_run(
