@@ -300,6 +300,64 @@ CASES = [
         {**PAGE_100, "q": "prod", "type": "s3"},
         None,
     ),
+    (
+        "list_state_backends",
+        {"usable_in": "platform", "workspace": "platform"},
+        "GET",
+        "state-backends/",
+        {**PAGE_100, "usable_in": "platform", "workspace": "platform"},
+        None,
+    ),
+    (
+        "get_stack_state_location",
+        {"stack_id": STACK},
+        "GET",
+        f"stacks/{STACK}/state/backend/",
+        {},
+        None,
+    ),
+    (
+        "get_stack_state_location",
+        {"stack_id": STACK, "target": "prod-state", "state_key": "a/b"},
+        "GET",
+        f"stacks/{STACK}/state/backend/",
+        {"state_backend": "prod-state", "state_key": "a/b"},
+        None,
+    ),
+    (
+        "move_stack_state",
+        {"stack_id": STACK, "target": "prod-state", "state_key": "a/b"},
+        "PUT",
+        f"stacks/{STACK}/state/backend/",
+        {},
+        {"state_backend": "prod-state", "state_key": "a/b"},
+    ),
+    (
+        "move_stack_state",
+        {"stack_id": STACK, "target": "bentra"},
+        "PUT",
+        f"stacks/{STACK}/state/backend/",
+        {},
+        {"state_backend": None},
+    ),
+    (
+        "create_state_backend",
+        {
+            "name": "ours",
+            "backend_type": "gcs",
+            "config": {"bucket": "tf-state"},
+            "workspace": "platform",
+        },
+        "POST",
+        "state-backends/",
+        {},
+        {
+            "name": "ours",
+            "type": "gcs",
+            "config": {"bucket": "tf-state"},
+            "workspace": "platform",
+        },
+    ),
     ("get_state_backend", {"backend_id": BACKEND}, "GET", f"state-backends/{BACKEND}/", {}, None),
     (
         "create_state_backend",
@@ -425,13 +483,14 @@ async def test_bad_ids_never_reach_the_url(server, bentra):
 async def test_stacks_toolset(config, client):
     server = build_server(replace(config, toolsets=("stacks",)), client)
     tools = {t.name: t for t in await server.list_tools()}
-    assert len(tools) == 47  # 28 stack, 8 project and 10 identity tools, and list_organizations
+    assert len(tools) == 49  # 30 stack, 8 project and 10 identity tools, and list_organizations
     for name in (
         "archive_stack",
         "run_stack_operation",
         "delete_stack_variable",
         "detach_stack_collection",
         "delete_state_backend",
+        "move_stack_state",
         "delete_identity_provider",
         "clear_stack_identity_provider",
         "remove_stack_permission",
@@ -444,6 +503,8 @@ async def test_stacks_toolset(config, client):
     assert not any("approve" in name for name in tools)  # plans are approved with approve_run
     assert "approve_run" in tools["run_stack_operation"].description
     assert "never pass" in tools["create_state_backend"].description.lower()
+    assert "nothing is" in tools["move_stack_state"].description.lower()
+    assert "confirmation" in tools["move_stack_state"].description
     assert "paste a secret" in str(tools["set_stack_variable"].input_schema)
     read_only = build_server(replace(config, toolsets=("stacks",), read_only=True), client)
     read_tools = {t.name for t in await read_only.list_tools()}

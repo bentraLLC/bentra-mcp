@@ -100,6 +100,11 @@ def _without_sensitive_values(payload: Any) -> Any:
     return {**payload, "results": results}
 
 
+def _place(target: str | None) -> str | None:
+    """Where a state goes, as the API names it: "" is Bentra."""
+    return "" if target is not None and target.lower() == "bentra" else target
+
+
 def build(client: BentraClient) -> list[ToolSpec]:
     def stack(stack_id: str) -> str:
         return f"stacks/{uid(stack_id, 'stack_id')}/"
@@ -186,13 +191,16 @@ def build(client: BentraClient) -> list[ToolSpec]:
             str | None,
             Field(
                 description="A state backend's id or name (list_state_backends) to keep the "
-                "state in your own storage. Omit for Bentra-managed state. Can't be changed "
-                "later."
+                "state in your own storage: the organization's or this workspace's. Omit for "
+                "Bentra-managed state. move_stack_state can change it later."
             ),
         ] = None,
         state_key: Annotated[
             str | None,
-            Field(description="The stack's key in that backend. Default: one per stack."),
+            Field(
+                description="The stack's key in that backend, inside the organization's folder "
+                "(`<prefix>/<organization id>/...`). Default: one per stack."
+            ),
         ] = None,
         collections: Annotated[
             list[str] | None,
@@ -402,14 +410,72 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def list_stack_state_versions(
         stack_id: StackId, page: Page = 1, page_size: PageSize = 25, org: Org = None
     ) -> dict[str, Any]:
-        """The history of a Bentra-managed stack's state, newest first: metadata only
-        (`serial`, `lineage`, `size`, `sha256`, `source`, `resource_count`, `current`). A
-        stack on a state backend has none (409 `state_not_managed`). Downloading or rolling
-        back state is not available to an agent: a stack admin, or someone with the write role
-        or higher on its project, does it in Bentra."""
+        """The history of a Bentra-managed stack's state, newest first: metadata only (`serial`,
+        `lineage`, `size`, `sha256`, `source`, `resource_count`, `current`). A stack whose state
+        moved to a state backend keeps the versions from before, none of them current; one that was
+        always on a backend has none (409 `state_not_managed`). Downloading or rolling back state is
+        not available to an agent: a stack admin, or someone with the write role or higher on its
+        project, does it in Bentra."""
         return await client.get(
             org, stack(stack_id) + "state/versions/", page=page, page_size=page_size
         )
+
+    async def get_stack_state_location(
+        stack_id: StackId,
+        target: Annotated[
+            str | None,
+            Field(
+                description="Also say what a move would do: a state backend's id or name, or "
+                "`bentra` for Bentra."
+            ),
+        ] = None,
+        state_key: Annotated[
+            str | None, Field(description="With a backend as `target`: the key there.")
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Where a stack's state is kept (`state`), why it can't move now (`blocked`, null when
+        it can) and the `last_move`. With `target`, what move_stack_state would do: the `key`
+        runs would look at, whether the stack was there before (`former_key`), the Bentra
+        version that would be current again, and whether auto-apply is switched off."""
+        return await client.get(
+            org,
+            stack(stack_id) + "state/backend/",
+            state_backend=_place(target),
+            state_key=state_key or None,
+        )
+
+    async def move_stack_state(
+        stack_id: StackId,
+        target: Annotated[
+            str,
+            Field(
+                min_length=1,
+                description="A state backend's id or name (list_state_backends with "
+                "`usable_in`), or `bentra` for Bentra.",
+            ),
+        ],
+        state_key: Annotated[
+            str | None,
+            Field(
+                description="The key in that backend, inside the organization's folder. Default: "
+                "the one the stack had there before, else one per stack."
+            ),
+        ] = None,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Change where a stack's state is kept: Bentra, or a state backend. **Nothing is
+        copied**: runs look at the new place from now on, and without a state there the next
+        plan creates every resource again. Someone copies the state file first; you can't.
+        Before calling it, show the user get_stack_state_location with this `target` and get
+        their confirmation that the state is (or will be) there. It switches auto-apply off;
+        read the next plan (get_stack_plan, `state_warning`) with the user before anything is
+        applied. Back to Bentra, its last version is current again, without later changes.
+        Needs the stack's admin role or its project's maintain role. 409 while a run is open."""
+        body: dict[str, Any] = {"state_backend": _place(target) or None}
+        if state_key:
+            body["state_key"] = state_key
+        return await client.put(org, stack(stack_id) + "state/backend/", body)
 
     # -- variables and collections -------------------------------------------------------
 
@@ -563,38 +629,61 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def list_state_backends(
         query: Annotated[str, Field(description="Search the name.")] = "",
         backend_type: Annotated[BackendType | None, Field(description="Only this type.")] = None,
+        workspace: Annotated[
+            str | None, Field(description="Only the ones that belong to this workspace (slug).")
+        ] = None,
+        usable_in: Annotated[
+            str | None,
+            Field(
+                description="Only what stacks of this workspace (slug) can use: the "
+                "organization's and the workspace's own."
+            ),
+        ] = None,
         page: Page = 1,
         page_size: PageSize = 100,
         org: Org = None,
     ) -> dict[str, Any]:
-        """The organization's state backends (its own Azure Storage, S3 or GCS) by name,
-        each with `config` and `stack_count`. They hold settings only, no credentials."""
+        """State backends (your own Azure Storage, S3 or GCS) by name, each with `config`,
+        `stack_count` and `workspace` (null: the whole organization's). They hold settings only, no
+        credentials."""
         return await client.get(
             org,
             "state-backends/",
             q=query or None,
             type=backend_type,
+            workspace=workspace,
+            usable_in=usable_in,
             page=page,
             page_size=page_size,
         )
 
     async def get_state_backend(backend_id: BackendId, org: Org = None) -> dict[str, Any]:
-        """One state backend: name, type, `config` and how many stacks use it."""
+        """One state backend: name, type, `workspace`, `config` and how many stacks use it."""
         return await client.get(org, backend(backend_id))
 
     async def create_state_backend(
         name: Annotated[str, Field(min_length=1, max_length=100)],
         backend_type: Annotated[BackendType, Field(description="azurerm, s3 or gcs.")],
         config: BackendConfig,
+        workspace: Annotated[
+            str | None,
+            Field(
+                description="Slug: only this workspace's stacks can use it. Omit for the whole "
+                "organization. Not the default workspace, and it can't change later."
+            ),
+        ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Add a state backend: the organization's own storage a new stack can keep its state
-        in (Bentra then never stores, reads or versions that state). Bentra stores only
-        non-secret settings: never pass keys, passwords, access keys, SAS tokens or client
-        secrets (refused with `credential_not_allowed`). The engine signs in from the runner:
-        its workload or managed identity (preferred: no secret anywhere), or variables from a
-        collection attached to the stack. Organization owners and admins only."""
-        body = {"name": name, "type": backend_type, "config": config}
+        """Add a state backend: your own storage stacks can keep their state in (Bentra then never
+        stores, reads or versions that state). Bentra stores only non-secret settings: never pass
+        keys, passwords, access keys, SAS tokens or client secrets (refused with
+        `credential_not_allowed`). The engine signs in with the identity provider the stack selects
+        for that cloud (preferred), else the stack's `env` variables and collections, else the
+        runner's own identity. Organization owners and admins, or with `workspace` that workspace's
+        Admins."""
+        body: dict[str, Any] = {"name": name, "type": backend_type, "config": config}
+        if workspace:
+            body["workspace"] = workspace
         return await client.post(org, "state-backends/", body)
 
     async def update_state_backend(
@@ -639,6 +728,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(list_stack_resources),
         read(list_stack_outputs),
         read(list_stack_state_versions),
+        read(get_stack_state_location),
+        destructive(move_stack_state, idempotent=True),
         read(list_stack_variables),
         write(set_stack_variable, idempotent=True),
         write(update_stack_variable, idempotent=True),

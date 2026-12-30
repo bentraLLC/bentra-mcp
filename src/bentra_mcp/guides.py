@@ -536,13 +536,25 @@ revoke_project_role, or `grants` on create_project (workspace Admins). Nobody gi
 or revokes a role above their own (403 `role_above_own`): a project admin or a workspace
 Admin has to do it.
 
-## 3. Choose where the state lives (fixed at creation)
+## 3. Choose where the state lives
 - **Bentra-managed** (default): every write is a version (list_stack_state_versions),
   encrypted at rest, with locking.
-- **A state backend**: the organization's own Azure Storage, S3 or GCS
-  (list_state_backends; create_state_backend for owners and admins). Pass it as
-  `state_backend` to create_stack, or name it in the `stack:` step. Bentra never stores, reads or
-  versions that state.
+- **A state backend**: your own Azure Storage, S3 or GCS (list_state_backends with `usable_in`).
+  Organization owners and admins add them for every workspace (create_state_backend); a
+  workspace's Admins with `workspace`, for its stacks only. Pass it as `state_backend` to
+  create_stack, or name it in the `stack:` step. Bentra never stores, reads or versions that
+  state, and the runner needs `RUNNER_PLAN_KEY` to save plans of such a stack.
+
+The runner signs in to that storage with the identity provider the stack selects for the
+backend's cloud (azurerm: azure, s3: aws, gcs: gcp), so select one for the plan and the apply:
+both write, because planning takes the state lock. Without one: the stack's `env` variables,
+then attached collections (`ARM_*`, `AWS_*`, `GOOGLE_*`), then the runner's own identity.
+
+**Moving** (move_stack_state; the stack's admins and its project's maintainers) only changes where
+runs look: Bentra copies nothing. Order: get_stack_state_location with `target`, the user copies
+the state file to its `key`, move_stack_state, then a `plan` you read together. If it creates
+resources that exist (`state_warning` on get_stack_plan), don't apply it. Auto-apply is switched
+off by the move. Versions Bentra kept stay listed; moving back makes the last one current.
 
 ## 4. Credentials: secretless first
 An **identity provider** says how stacks sign in to one cloud account. It is defined once, for
@@ -587,7 +599,7 @@ where it is available, is refused while stacks select it and names them: ask the
 passing `detach`. A phase can't change while a stack selects the provider.
 
 A state backend also holds settings only: Bentra refuses keys, passwords, access keys, SAS
-tokens and client secrets; the engine reaches it with the same identity. A client secret
+tokens and client secrets; the engine reaches it as in step 3. A client secret
 in a variable collection attached to the stack (attach_stack_collection) also works but is
 not recommended (long-lived, rotated by hand). Never ask the user to paste a secret into
 chat. Stack variables (set_stack_variable): `terraform` (input variables) or `env` (the
