@@ -583,6 +583,11 @@ Two modes:
   managed identity, EKS IRSA / Pod Identity, an EC2 instance profile, GKE workload
   identity). Bentra issues nothing; every stack routed to that runner pool can use it.
 
+For a cloud with no provider selected, runs use any cloud credentials set as environment
+variables on the stack (`ARM_*`, `AWS_*`, `GOOGLE_*` in its variables or attached collections),
+and otherwise the runner's own identity. A cloud with a provider for only the plan or only the
+apply doesn't fall back: a run that needs the other fails.
+
 Set one up:
 1. list_stack_identity_options(stack_id) or list_identity_providers: is there one already?
 2. create_identity_provider(name, cloud, config, ...). Organization admins for the whole
