@@ -82,7 +82,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.post(org, f"runs/{uid(run_id, 'run_id')}/rerun/")
 
     async def cancel_run(run_id: RunId, org: Org = None) -> dict[str, Any]:
-        """Cancel a run no runner holds: one that is queued, or waiting for approval."""
+        """Cancel a run that is queued or waiting. A stack's run that is planning or applying is
+        asked to stop: `cancelling` is true until its runner has stopped the engine, so read it
+        again with get_run. Cancelling while it applies leaves the infrastructure partly changed.
+        A workflow's run can't be cancelled once a runner has started it."""
         return await client.post(org, f"runs/{uid(run_id, 'run_id')}/cancel/")
 
     async def approve_run(

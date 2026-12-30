@@ -152,6 +152,13 @@ async def test_create_stack_in_a_project(server, bentra):
     }
     await server.call_tool("create_stack", arguments)
     assert bentra.last_json()["project"] == PROJECT
+    assert "identity_providers" not in bentra.last_json()
+    await server.call_tool("create_stack", {**arguments, "identity_provider_ids": [CONNECTOR]})
+    assert bentra.last_json()["identity_providers"] == [CONNECTOR]
+    sent = len(bentra.calls)
+    with pytest.raises(ToolError, match="must be a UUID"):
+        await server.call_tool("create_stack", {**arguments, "identity_provider_ids": ["../x"]})
+    assert len(bentra.calls) == sent
 
 
 async def test_bad_input_never_reaches_bentra(server, bentra):

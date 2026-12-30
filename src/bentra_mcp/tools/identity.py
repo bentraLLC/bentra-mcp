@@ -110,7 +110,8 @@ def _provider_tools(client: BentraClient) -> list[ToolSpec]:
     async def get_identity_provider(provider_id: ProviderId, org: Org = None) -> dict[str, Any]:
         """One identity provider: cloud, mode, phase, settings, the workspace it belongs to (null:
         organization-wide), and whether it is limited. People who manage it also get
-        `availability`: the workspaces, projects and stacks that may select it."""
+        `availability`: the workspaces, projects and stacks it is limited to. A workspace
+        with projects or stacks listed inside it means those only."""
         provider = await client.get(org, _provider(provider_id))
         if not provider.get("can_manage"):
             return provider
@@ -224,7 +225,9 @@ def _availability_tools(client: BentraClient) -> list[ToolSpec]:
         org: Org = None,
     ) -> dict[str, Any]:
         """Choose which stacks may select an identity provider: the whole list each time, which
-        replaces the current one (get_identity_provider shows it). Refused with a conflict that
+        replaces the current one (get_identity_provider shows it). A workspace alone means all its
+        stacks; projects and stacks narrow it, and each needs its workspace in the list (not for
+        a workspace's own provider). Refused with a conflict that
         names the stacks that would lose it, unless `detach`. Confirm with the user first."""
         places = _places(workspaces, project_ids, stack_ids)
         if any(places.values()) and not limited:
