@@ -501,7 +501,7 @@ above (Beta: try it on non-production infrastructure first).
               operation: apply         # plan or apply (default apply)
               auto_apply: true         # this first run only
             timeout_minutes: 120
-        - run: ./register.sh "${{ steps.network.outputs.stack.id }}"
+        - run: ./register.sh "$(jq -r '.network.stack.id' "$BENTRA_STEP_OUTPUTS")"
 
   The same step can be written `type: bentra.stack.create` with the block under `with:`
   (runner 0.30.0+; on an older one the run waits).
