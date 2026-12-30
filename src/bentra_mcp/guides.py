@@ -508,8 +508,8 @@ above (Beta: try it on non-production infrastructure first).
 
   The step acts as the **workflow's own identity**, never as the person who started the run. It
   needs `stacks:create` where the stack goes, the permission of its first operation
-  (`stacks:plan` or `stacks:apply`), `stacks:approve` with either auto_apply, and
-  `collections:read` for each collection. A workflow has no permissions until a workspace Admin
+  (`stacks:plan` or `stacks:apply`), `stacks:approve` with either auto_apply, and with
+  collections `stacks:manage_collections` there and `collections:read` for each. A workflow has no permissions until a workspace Admin
   grants them in Bentra: get_workflow_identity shows what it has. You can't grant them. A `project:`
   puts the stack in a project.
 
