@@ -27,13 +27,22 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def list_workflows(
         page: Annotated[int, Field(ge=1)] = 1,
         page_size: Annotated[int, Field(ge=1, le=100)] = 25,
+        identity: Annotated[
+            Literal["denied"] | None,
+            Field(
+                description="denied: only workflows of workspaces you administer whose recent runs "
+                "failed because their identity lacks a permission (get_workflow_identity)."
+            ),
+        ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
         """List workflows you can access, newest first. Paginated (`count`, `next`, `results`).
 
         workflow_type is `request` (people fill in a form; may need approval) or `job`
         (triggered manually, by API, or on a schedule)."""
-        return await client.get(org, "workflows/", page=page, page_size=page_size)
+        return await client.get(
+            org, "workflows/", page=page, page_size=page_size, identity=identity
+        )
 
     async def get_workflow(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Get one workflow: name, slug, type, status, workspace, owner, tags, runner pool and
@@ -173,6 +182,15 @@ def build(client: BentraClient) -> list[ToolSpec]:
         if not body:
             raise ToolError("Pass at least one thing to change.")
         return await client.patch(org, f"workflows/{uid(workflow_id, 'workflow_id')}/", body)
+
+    async def get_workflow_identity(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
+        """Get the workflow's own identity (`workflow/<slug>`): whether it is active and the
+        `permissions` it holds, each on the workspace or one project, stack, collection or
+        workflow. `stack:` and `trigger_workflow:` steps and scripts that call Bentra act as it.
+        `can_manage` says whether you may change it. The workflow's Editors and workspace Admins
+        can read it. A workspace Admin grants permissions in Bentra under the workflow's
+        Settings > Execution > Execution Identity, never here."""
+        return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/identity/")
 
     async def get_workflow_settings(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Intake settings. Request workflows: API intake, form visibility, request
@@ -386,6 +404,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(get_workflow),
         write(create_workflow),
         write(update_workflow, idempotent=True),
+        read(get_workflow_identity),
         read(get_workflow_settings),
         write(update_workflow_settings, idempotent=True),
         read(get_form),

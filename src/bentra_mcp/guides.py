@@ -497,14 +497,24 @@ above (Beta: try it on non-production infrastructure first).
             collections: [cloud-prod]
             tags: ["env:${{ inputs.env }}"]
             auto_apply: false          # the stack's lasting setting
-            permissions:
-              admins: ["group:platform"]
-              editors: [requester]
             initial_run:
               operation: apply         # plan or apply (default apply)
               auto_apply: true         # this first run only
             timeout_minutes: 120
-        - run: ./register.sh "${{ steps.network.outputs.stack.id }}"
+        - run: ./register.sh "$(jq -r '.network.stack.id' "$BENTRA_STEP_OUTPUTS")"
+
+  The same step can be written `type: bentra.stack.create` with the block under `with:`
+  (runner 0.30.0+; on an older one the run waits).
+
+  The step acts as the **workflow's own identity**, never as the person who started the run. It
+  needs `stacks:create` where the stack goes, the permission of its first operation
+  (`stacks:plan` or `stacks:apply`), `stacks:approve` with either auto_apply, and with
+  collections `stacks:manage_collections` there and `collections:read` for each (a plan can expose
+  the collection's secrets, so say so before asking for it). `project:` puts the stack in a project,
+  and the grants on that project are enough; without it they must be on the whole workspace.
+  A workflow has no permissions until a workspace Admin grants them under its Settings > Execution >
+  Execution Identity: get_workflow_identity shows what it has, list_workflows(identity="denied")
+  the ones that need some. You can't grant them. Whoever can edit the YAML can use all of them.
 
   Values may read `${{ inputs.<field> }}` and earlier steps' outputs, never `vars`. A
   password answer may only go into a variable, which becomes a secret variable.
@@ -521,8 +531,8 @@ in the address and credentials for every run.
 Workspace members can read a stack. Its **editors** change settings and variables, queue
 operations and approve plans; its **admins** also manage roles and the state history. The
 workspace's Admins are admins of every stack in it. list_stack_permissions,
-set_stack_permission (user or group, `admin` or `editor`), remove_stack_permission; a
-`stack:` step's `permissions:` grants them when it creates the stack.
+set_stack_permission (user or group, `admin` or `editor`), remove_stack_permission. A
+`stack:` step can't give roles: put the stack in a project whose roles people already have.
 
 A role on a **project** counts on every stack in it, on top of any role on the stack:
 - `read`: see stacks, runs, state metadata and non-sensitive outputs; never raw state

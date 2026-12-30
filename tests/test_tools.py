@@ -23,7 +23,23 @@ API = "/orgs/acme/api/v1/"
 CASES = [
     # tool, arguments, method, path, query, json body
     ("list_workflows", {}, "GET", "workflows/", {"page": "1", "page_size": "25"}, None),
+    (
+        "list_workflows",
+        {"identity": "denied"},
+        "GET",
+        "workflows/",
+        {"page": "1", "page_size": "25", "identity": "denied"},
+        None,
+    ),
     ("get_workflow", {"workflow_id": WF}, "GET", f"workflows/{WF}/", {}, None),
+    (
+        "get_workflow_identity",
+        {"workflow_id": WF},
+        "GET",
+        f"workflows/{WF}/identity/",
+        {},
+        None,
+    ),
     (
         "create_workflow",
         {
