@@ -109,8 +109,8 @@ permissions.
   apply, refresh and destroy, read their plans, resources, outputs and state version history,
   their variables, attached collections, the cloud identity providers they sign in with (secretless: Bentra-issued
   OIDC tokens or the runner's own identity, one for both or separate for plan and apply), what a
-  cloud has to trust, and the organization's state backends; a plan
-  waiting for approval is approved with `approve_run`; no tool downloads or rolls back state),
+  cloud has to trust, the state backends of the organization and its workspaces, and moving a stack's state between them and Bentra; a plan
+  waiting for approval is approved with `approve_run`; no tool downloads, copies or rolls back state),
   `account` (the account console, Enterprise, account admins only: `list_accounts`,
   `get_account`, the account's admins, its identity configuration (single sign-on, directory, domains, each
   organization's automatic join), its users (invite, suspend, reactivate, remove,
