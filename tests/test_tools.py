@@ -25,6 +25,14 @@ CASES = [
     ("list_workflows", {}, "GET", "workflows/", {"page": "1", "page_size": "25"}, None),
     ("get_workflow", {"workflow_id": WF}, "GET", f"workflows/{WF}/", {}, None),
     (
+        "get_workflow_identity",
+        {"workflow_id": WF},
+        "GET",
+        f"workflows/{WF}/identity/",
+        {},
+        None,
+    ),
+    (
         "create_workflow",
         {
             "workspace": "default",

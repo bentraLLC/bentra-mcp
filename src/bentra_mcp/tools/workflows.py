@@ -174,6 +174,13 @@ def build(client: BentraClient) -> list[ToolSpec]:
             raise ToolError("Pass at least one thing to change.")
         return await client.patch(org, f"workflows/{uid(workflow_id, 'workflow_id')}/", body)
 
+    async def get_workflow_identity(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
+        """Get the workflow's own identity (`workflow/<slug>`): whether it is active and the
+        `permissions` it holds, each on the workspace or one project, stack, collection or
+        workflow. `stack:` and `trigger_workflow:` steps and scripts that call Bentra act as it.
+        Workspace Admins only. Permissions are granted by a person in Bentra, never here."""
+        return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/identity/")
+
     async def get_workflow_settings(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Intake settings. Request workflows: API intake, form visibility, request
         portal listing and categories, form icon, approval (require_approvers,
@@ -386,6 +393,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(get_workflow),
         write(create_workflow),
         write(update_workflow, idempotent=True),
+        read(get_workflow_identity),
         read(get_workflow_settings),
         write(update_workflow_settings, idempotent=True),
         read(get_form),
