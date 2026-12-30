@@ -509,9 +509,12 @@ above (Beta: try it on non-production infrastructure first).
   The step acts as the **workflow's own identity**, never as the person who started the run. It
   needs `stacks:create` where the stack goes, the permission of its first operation
   (`stacks:plan` or `stacks:apply`), `stacks:approve` with either auto_apply, and with
-  collections `stacks:manage_collections` there and `collections:read` for each. A workflow has no permissions until a workspace Admin
-  grants them in Bentra: get_workflow_identity shows what it has. You can't grant them. A `project:`
-  puts the stack in a project.
+  collections `stacks:manage_collections` there and `collections:read` for each (a plan can expose
+  the collection's secrets, so say so before asking for it). `project:` puts the stack in a project,
+  and the grants on that project are enough; without it they must be on the whole workspace.
+  A workflow has no permissions until a workspace Admin grants them under its Settings > Execution >
+  Execution Identity: get_workflow_identity shows what it has, list_workflows(identity="denied")
+  the ones that need some. You can't grant them. Whoever can edit the YAML can use all of them.
 
   Values may read `${{ inputs.<field> }}` and earlier steps' outputs, never `vars`. A
   password answer may only go into a variable, which becomes a secret variable.
