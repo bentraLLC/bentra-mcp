@@ -25,6 +25,7 @@ PageSize = Annotated[int, Field(ge=1, le=100)]
 StackStatus = Literal[
     "new", "in_progress", "needs_approval", "applied", "failed", "destroyed", "archived"
 ]
+ResourceSort = Literal["address", "-address", "type", "-type", "provider", "-provider"]
 Operation = Literal["validate", "plan", "apply", "refresh", "destroy"]
 StackRole = Annotated[
     Literal["admin", "editor"],
@@ -387,27 +388,42 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def list_stack_resources(
         stack_id: StackId,
         query: Annotated[str, Field(description="Search address and type.")] = "",
+        type: Annotated[str, Field(description="Only this exact resource type.")] = "",
+        sort: Annotated[ResourceSort, Field(description="`-` in front: descending.")] = "address",
         page: Page = 1,
         page_size: PageSize = 100,
         org: Org = None,
     ) -> dict[str, Any]:
-        """The resources in the stack's state as of its last run, by address (mode, type,
-        name, provider, module, index). No attribute values are kept."""
+        """The resources in the stack's state as of its last run (address, mode, type, name,
+        provider, module, index). `count` is how many match; `query`, `type` and `sort` work
+        across every page. No attribute values are kept."""
         return await client.get(
             org,
             stack(stack_id) + "resources/",
             q=query or None,
+            type=type or None,
+            sort=sort if sort != "address" else None,
             page=page,
             page_size=page_size,
         )
 
     async def list_stack_outputs(
-        stack_id: StackId, page: Page = 1, page_size: PageSize = 100, org: Org = None
+        stack_id: StackId,
+        query: Annotated[str, Field(description="Search the name.")] = "",
+        page: Page = 1,
+        page_size: PageSize = 100,
+        org: Org = None,
     ) -> dict[str, Any]:
         """The stack's root module outputs by name. A sensitive output has `sensitive: true`
         and no `value`."""
         return _without_sensitive_values(
-            await client.get(org, stack(stack_id) + "outputs/", page=page, page_size=page_size)
+            await client.get(
+                org,
+                stack(stack_id) + "outputs/",
+                q=query or None,
+                page=page,
+                page_size=page_size,
+            )
         )
 
     async def list_stack_state_versions(

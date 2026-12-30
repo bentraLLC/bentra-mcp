@@ -218,7 +218,23 @@ CASES = [
         {**PAGE_100, "q": "azurerm_"},
         None,
     ),
+    (
+        "list_stack_resources",
+        {"stack_id": STACK, "type": "net_vpc", "sort": "-provider", "page": 2, "page_size": 20},
+        "GET",
+        f"stacks/{STACK}/resources/",
+        {"type": "net_vpc", "sort": "-provider", "page": "2", "page_size": "20"},
+        None,
+    ),
     ("list_stack_outputs", {"stack_id": STACK}, "GET", f"stacks/{STACK}/outputs/", PAGE_100, None),
+    (
+        "list_stack_outputs",
+        {"stack_id": STACK, "query": "url"},
+        "GET",
+        f"stacks/{STACK}/outputs/",
+        {**PAGE_100, "q": "url"},
+        None,
+    ),
     (
         "list_stack_state_versions",
         {"stack_id": STACK},
