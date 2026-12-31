@@ -219,6 +219,14 @@ CASES = [
         None,
     ),
     (
+        "list_stack_plan_changes",
+        {"stack_id": STACK, "plan_id": PLAN, "page": 2},
+        "GET",
+        f"stacks/{STACK}/plans/{PLAN}/changes/",
+        {"page": "2", "page_size": "100"},
+        None,
+    ),
+    (
         "list_stack_resources",
         {"stack_id": STACK, "query": "azurerm_"},
         "GET",
@@ -484,6 +492,7 @@ async def test_bad_ids_never_reach_the_url(server, bentra):
     for tool, arguments in (
         ("get_stack", {"stack_id": "../state-backends"}),
         ("get_stack_plan", {"stack_id": STACK, "plan_id": "../../state/rollback"}),
+        ("list_stack_plan_changes", {"stack_id": STACK, "plan_id": "../../state/rollback"}),
         ("delete_state_backend", {"backend_id": "x"}),
         (
             "create_stack",
@@ -507,7 +516,7 @@ async def test_bad_ids_never_reach_the_url(server, bentra):
 async def test_stacks_toolset(config, client):
     server = build_server(replace(config, toolsets=("stacks",)), client)
     tools = {t.name: t for t in await server.list_tools()}
-    assert len(tools) == 49  # 30 stack, 8 project and 10 identity tools, and list_organizations
+    assert len(tools) == 50  # 31 stack, 8 project and 10 identity tools, and list_organizations
     for name in (
         "archive_stack",
         "run_stack_operation",
@@ -526,6 +535,9 @@ async def test_stacks_toolset(config, client):
     assert not any("download" in name or "rollback" in name for name in tools)
     assert not any("approve" in name for name in tools)  # plans are approved with approve_run
     assert "approve_run" in tools["run_stack_operation"].description
+    # A long plan isn't whole in its detail: the agent is told, and where the rest is.
+    assert "change_count" in tools["get_stack_plan"].description
+    assert "list_stack_plan_changes" in tools["get_stack_plan"].description
     assert "never pass" in tools["create_state_backend"].description.lower()
     assert "nothing is" in tools["move_stack_state"].description.lower()
     assert "confirmation" in tools["move_stack_state"].description

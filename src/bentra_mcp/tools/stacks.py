@@ -17,6 +17,7 @@ from ..client import BentraClient
 from . import Org, ToolSpec, destructive, read, uid, write
 
 StackId = Annotated[str, Field(description="Stack UUID (the `id` from list_stacks).")]
+PlanId = Annotated[str, Field(description="Plan UUID (list_stack_plans).")]
 VariableId = Annotated[str, Field(description="Stack variable UUID (list_stack_variables).")]
 CollectionId = Annotated[str, Field(description="Variable collection UUID.")]
 BackendId = Annotated[str, Field(description="State backend UUID (list_state_backends).")]
@@ -109,6 +110,9 @@ def _place(target: str | None) -> str | None:
 def build(client: BentraClient) -> list[ToolSpec]:
     def stack(stack_id: str) -> str:
         return f"stacks/{uid(stack_id, 'stack_id')}/"
+
+    def plan(stack_id: str, plan_id: str) -> str:
+        return f"{stack(stack_id)}plans/{uid(plan_id, 'plan_id')}/"
 
     def backend(backend_id: str) -> str:
         return f"state-backends/{uid(backend_id, 'backend_id')}/"
@@ -386,15 +390,26 @@ def build(client: BentraClient) -> list[ToolSpec]:
             org, stack(stack_id) + "plans/", status=status, page=page, page_size=page_size
         )
 
-    async def get_stack_plan(
+    async def get_stack_plan(stack_id: StackId, plan_id: PlanId, org: Org = None) -> dict[str, Any]:
+        """One plan's summary, `change_count` and the first `changes` (resource `address`,
+        `type`, `name`, `actions`), deletes and replacements first. When `change_count` is
+        higher than the changes listed, read the rest with list_stack_plan_changes. No attribute
+        values, never the plan file. Show this to the user before they approve the run, and say
+        so if you show only part of it."""
+        return await client.get(org, plan(stack_id, plan_id))
+
+    async def list_stack_plan_changes(
         stack_id: StackId,
-        plan_id: Annotated[str, Field(description="Plan UUID (list_stack_plans).")],
+        plan_id: PlanId,
+        page: Page = 1,
+        page_size: PageSize = 100,
         org: Org = None,
     ) -> dict[str, Any]:
-        """One plan's summary and its `changes` (resource `address`, `type`, `name`,
-        `actions`). No attribute values, never the plan file. Show this to the user before
-        they approve the run."""
-        return await client.get(org, f"{stack(stack_id)}plans/{uid(plan_id, 'plan_id')}/")
+        """Every change of a plan, paged (`count`, `next`, `results`), deletes and replacements
+        first: resource `address`, `type`, `name` and `actions`. No attribute values."""
+        return await client.get(
+            org, plan(stack_id, plan_id) + "changes/", page=page, page_size=page_size
+        )
 
     async def list_stack_resources(
         stack_id: StackId,
@@ -760,6 +775,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(list_stack_runs),
         read(list_stack_plans),
         read(get_stack_plan),
+        read(list_stack_plan_changes),
         read(list_stack_resources),
         read(list_stack_outputs),
         read(list_stack_state_versions),

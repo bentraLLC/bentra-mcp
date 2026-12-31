@@ -630,7 +630,8 @@ run_stack_operation(stack_id, operation):
 
 Runs of a stack start one at a time, oldest first. Follow one with get_run and get_run_logs.
 When it stops for approval (status `needs_approval`): list_stack_plans / get_stack_plan show
-the counts and changed addresses; show them to the user, and only on their word call
+the counts and changed addresses, deletes and replacements first (a long plan's rest:
+list_stack_plan_changes); show them to the user, and only on their word call
 **approve_run** on that run (reject_run discards the plan). A plan expires 72 hours after it
 was made and is refused once the state has moved on; queue a new operation then. With
 auto-apply on, apply and refresh skip the approval; destroy never does.
