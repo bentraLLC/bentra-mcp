@@ -681,3 +681,15 @@ async def test_a_new_source_is_whole_and_has_no_unknown_fields(server, bentra):
         with pytest.raises(ToolError):
             await server.call_tool("update_stack", {"stack_id": STACK, "source": bad})
     assert bentra.calls == []
+
+
+async def test_an_unknown_field_of_a_starting_variable_is_refused(server, bentra):
+    source = {
+        "connector_id": CONNECTOR,
+        "repository": "https://git.example.test/a/b",
+        "ref": "main",
+    }
+    variable = {"key": "db_password", "value": "x", "secret": True}  # the field is is_secret
+    with pytest.raises(ToolError, match="secret"):
+        await server.call_tool("create_stack", {**NEW_STACK, **source, "variables": [variable]})
+    assert bentra.calls == []

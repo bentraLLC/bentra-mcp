@@ -82,6 +82,8 @@ class StackSource(BaseModel):
 
 
 class StackVariable(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     key: str = Field(min_length=1, max_length=255)
     value: str = ""
     category: Literal["terraform", "env"] = "terraform"
