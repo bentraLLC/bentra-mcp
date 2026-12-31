@@ -20,8 +20,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Start a job workflow now. Follow the queued run with get_run(`run_id`). At the
-        plan's concurrent run limit it waits in the queue; don't trigger it again."""
+        """Start a job workflow now. Returns the queued `run`; `run_id` is the same as `run.id`.
+        Follow it with get_run(`run_id`). At the plan's concurrent run limit it waits in the
+        queue; don't trigger it again."""
         return await client.post(
             org,
             f"workflows/{uid(workflow_id, 'workflow_id')}/runs/trigger/",

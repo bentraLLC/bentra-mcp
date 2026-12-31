@@ -53,7 +53,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         org: Org = None,
     ) -> dict[str, Any]:
         """Submit the workflow's form, like filling it in on the web. Returns the request id
-        and status (pending if approval is needed). Validation errors list the bad fields."""
+        and status (pending if approval is needed) and, when a run was queued at once, its
+        `run_id`: follow it with get_run(`run_id`). Validation errors list the bad fields."""
         return await client.post(
             org,
             f"workflows/{uid(workflow_id, 'workflow_id')}/submit/",

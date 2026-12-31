@@ -42,6 +42,13 @@ async def test_a_lost_apply_is_confirmed_by_a_person(server):
     assert not any("confirm" in name for name in await tool_map(server))
 
 
+async def test_starting_a_run_says_which_id_follows_it(server):
+    tools = await tool_map(server)
+    assert "`run.id`" in tools["trigger_run"].description
+    for name in ("trigger_run", "submit_request"):
+        assert "get_run(`run_id`)" in tools[name].description, name
+
+
 async def test_delete_workspace_says_what_blocks_it(server):
     description = (await tool_map(server))["delete_workspace"].description
     for held in ("stacks", "projects", "state backends", "identity providers", "runner pools"):
