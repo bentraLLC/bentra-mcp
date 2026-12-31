@@ -36,6 +36,7 @@ from .tools import (
     requests,
     runs,
     stacks,
+    triggers,
     variables,
     workflows,
 )
@@ -46,7 +47,7 @@ VERSION = version("bentra-mcp")
 TOOLSET_BUILDERS = {
     "org": org.build,
     "workflows": workflows.build,
-    "access": access.build,
+    "access": lambda client: [*access.build(client), *triggers.build(client)],
     "files": files.build,
     "variables": variables.build,
     "requests": requests.build,

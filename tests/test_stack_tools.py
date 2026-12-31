@@ -137,6 +137,70 @@ CASES = [
         },
     ),
     (
+        "create_stack",
+        {
+            "workspace": "platform",
+            "name": "network-dev",
+            "engine": "opentofu",
+            "engine_version": "1.8.5",
+            "connection_type": "cli",
+            "cli_match_mode": "tags",
+            "tags": ["env:dev"],
+        },
+        "POST",
+        "stacks/",
+        {},
+        {
+            "workspace": "platform",
+            "name": "network-dev",
+            "engine": "opentofu",
+            "engine_version": "1.8.5",
+            "connection_type": "cli",
+            "cli_match_mode": "tags",
+            "description": "",
+            "tags": ["env:dev"],
+            "variables": [],
+            "collections": [],
+            "auto_apply": False,
+        },
+    ),
+    (
+        "update_stack",
+        {
+            "stack_id": STACK,
+            "engine_version": "1.9.0",
+            "connection_type": "vcs",
+            "source": {
+                "connector_id": CONNECTOR,
+                "repository": "https://git.example.test/acme/infra",
+                "ref": "main",
+                "directory": "envs/dev",
+            },
+        },
+        "PATCH",
+        f"stacks/{STACK}/",
+        {},
+        {
+            "engine_version": "1.9.0",
+            "connection_type": "vcs",
+            "source": {
+                "connector_id": CONNECTOR,
+                "repository": "https://git.example.test/acme/infra",
+                "ref": "main",
+                "ref_type": "branch",
+                "directory": "envs/dev",
+            },
+        },
+    ),
+    (
+        "update_stack",
+        {"stack_id": STACK, "connection_type": "cli", "cli_match_mode": "name"},
+        "PATCH",
+        f"stacks/{STACK}/",
+        {},
+        {"connection_type": "cli", "cli_match_mode": "name"},
+    ),
+    (
         "update_stack",
         {"stack_id": STACK, "tags": [], "runner_pool_id": POOL, "auto_apply": True},
         "PATCH",
@@ -584,3 +648,35 @@ async def test_texts_say_what_an_agents_token_cannot_approve(server):
     guide = list(await server.read_resource("bentra://guides/infrastructure"))[0].content
     assert "**Approve a destroy.**" in guide
     assert "**Turn auto-apply on**" in guide
+
+
+NEW_STACK = {
+    "workspace": "platform",
+    "name": "network-dev",
+    "engine": "opentofu",
+    "engine_version": "1.8.5",
+}
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ({}, "connector_id, repository and ref"),
+        ({"connector_id": CONNECTOR, "ref": "main"}, "connector_id, repository and ref"),
+        ({"cli_match_mode": "tags"}, "connection_type=cli"),
+        ({"connection_type": "cli", "ref": "main"}, "no repository"),
+        ({"connection_type": "cli", "directory": "envs"}, "no repository"),
+    ],
+)
+async def test_a_stack_has_a_repository_or_the_cli(server, bentra, arguments, message):
+    with pytest.raises(ToolError, match=message):
+        await server.call_tool("create_stack", {**NEW_STACK, **arguments})
+    assert bentra.calls == []
+
+
+async def test_a_new_source_is_whole_and_has_no_unknown_fields(server, bentra):
+    source = {"connector_id": CONNECTOR, "repository": "https://git.example.test/a/b"}
+    for bad in (source, {**source, "ref": "main", "branch": "main"}):
+        with pytest.raises(ToolError):
+            await server.call_tool("update_stack", {"stack_id": STACK, "source": bad})
+    assert bentra.calls == []

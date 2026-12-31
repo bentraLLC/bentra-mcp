@@ -17,7 +17,7 @@ Bentra never gives those scopes to an agent's token and there are no tools for t
 | `read:workflows` | List workflows, read files, settings, versions, approvers, form sharing, the form schema |
 | `edit:workflows` | Create workflows (local or repo-backed), change details, settings and status, edit files, publish versions |
 | `read:workflow_identity` | What a workflow may do in Bentra by itself: its identity and permissions (workspace Admins and the workflow's Editors). Granting them (`manage:workflow_identity`) is never given to an agent's token |
-| `manage:workflow_access` | Change approvers, workflow roles and which workspaces see a form |
+| `manage:workflow_access` | Change approvers, workflow roles, which workspaces see a form and which workflows may trigger a workflow (letting one skip approval is never given to an agent's token) |
 | `read:variables` / `edit:variables` | Read / manage variable collections and workflow variables |
 | `read:requests` | List and read form submissions, their history and comments |
 | `comment:requests` | Comment on requests |

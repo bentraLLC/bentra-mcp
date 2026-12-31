@@ -472,6 +472,10 @@ above (Beta: try it on non-production infrastructure first).
 - **By hand**: create_stack(workspace, name, connector_id, repository, ref, engine,
   engine_version, directory, ...). Find the parts with list_connectors, list_repositories
   (`html_url`) and list_repository_refs. Needs a workspace Admin.
+  With `connection_type="cli"` it has no repository: people run it with the Terraform or OpenTofu
+  CLI from their own directory, through the `cloud` block shown on the stack's Settings ->
+  Version Control. run_stack_operation doesn't work on such a stack; you still read its runs and
+  plans and approve them. update_stack changes a stack's source, engine version and connection.
   `identity_provider_ids` selects the identity providers its runs sign in with. Creating queues
   nothing;
   Bentra packs the source before the first run.

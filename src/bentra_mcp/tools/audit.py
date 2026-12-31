@@ -8,7 +8,7 @@ from pydantic import Field
 from ..client import BentraClient
 from . import Org, ToolSpec, read, uid
 
-ActorType = Literal["user", "api_token", "mcp", "identity", "runner", "system"]
+ActorType = Literal["user", "api_token", "mcp", "identity", "service", "runner", "system"]
 
 
 def build(client: BentraClient) -> list[ToolSpec]:
@@ -21,7 +21,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
             ActorType | None,
             Field(
                 description="user, api_token, mcp (an AI agent), identity (a workflow's own "
-                "identity), runner or system (Bentra)."
+                "identity), service (a service principal), runner or system (Bentra)."
             ),
         ] = None,
         actor: Annotated[str | None, Field(description="The actor's email.")] = None,

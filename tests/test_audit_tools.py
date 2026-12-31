@@ -40,3 +40,9 @@ async def test_list_audit_events_without_the_plan(server, bentra):
     }
     with pytest.raises(ToolError):
         await server.call_tool("list_audit_events", {})
+
+
+async def test_list_audit_events_of_service_principals(server, bentra):
+    bentra.body = {"results": [], "next_cursor": None}
+    await server.call_tool("list_audit_events", {"actor_type": "service"})
+    assert dict(bentra.last.url.params) == {"actor_type": "service", "page_size": "50"}

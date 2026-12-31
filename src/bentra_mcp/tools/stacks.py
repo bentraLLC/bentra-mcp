@@ -1,4 +1,5 @@
-"""Stacks: Terraform or OpenTofu deployments, each with its own code (a repository source),
+"""Stacks: Terraform or OpenTofu deployments, each with its own code (a repository source, or
+what the engine's CLI uploads),
 state, variables, roles and run history: their attached collections, operations (validate,
 plan, apply, refresh, destroy), saved plans, resources and outputs; and the organization's
 state backends.
@@ -11,7 +12,7 @@ here either: a stack run waiting at its apply step is decided with approve_run /
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..client import BentraClient
 from . import Org, ToolSpec, destructive, read, uid, write
@@ -59,12 +60,37 @@ BackendConfig = Annotated[
         "kms_key_id, role_arn. gcs: bucket (required), prefix, kms_encryption_key."
     ),
 ]
+ConnectionType = Literal["vcs", "cli"]
+CliMatchMode = Annotated[
+    Literal["name", "tags"] | None,
+    Field(
+        description="CLI stacks only: whether the code's `cloud` block names the stack by its "
+        "name (the default) or by its tags."
+    ),
+]
 CHAT_SAFETY_NOTE = (
     "Never ask the user to paste a secret into chat: for credentials prefer attaching a "
     "variable collection the user fills in Bentra (attach_stack_collection), or a cloud "
     "identity provider (select_stack_identity_provider). A secret value is write-only and never "
     "returned."
 )
+
+
+class StackSource(BaseModel):
+    """Where a stack's code is: the whole source each time."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    connector_id: str = Field(description="The connector that reads it (list_connectors).")
+    repository: str = Field(description="The repository's https URL (list_repositories).")
+    ref: str = Field(min_length=1, description="The branch or tag (list_repository_refs).")
+    ref_type: Literal["branch", "tag"] = "branch"
+    directory: str = Field(
+        default="", description="The deployment root in the repository; empty = top level."
+    )
+
+    def to_body(self) -> dict[str, Any]:
+        return {**self.model_dump(), "connector_id": uid(self.connector_id, "connector_id")}
 
 
 class StackVariable(BaseModel):
@@ -100,6 +126,30 @@ def _without_sensitive_values(payload: Any) -> Any:
         for output in payload["results"]
     ]
     return {**payload, "results": results}
+
+
+def _new_source(
+    connection_type: str,
+    connector_id: str | None,
+    repository: str | None,
+    ref: str | None,
+    ref_type: Literal["branch", "tag"],
+    directory: str,
+) -> dict[str, Any] | None:
+    """A new stack's source: whole for a repository stack, none for a CLI one."""
+    if connection_type == "cli":
+        if connector_id or repository or ref or directory:
+            raise ToolError("A CLI stack has no repository: leave out the source arguments.")
+        return None
+    if not (connector_id and repository and ref):
+        raise ToolError("Pass connector_id, repository and ref, or connection_type=cli.")
+    return StackSource(
+        connector_id=connector_id,
+        repository=repository,
+        ref=ref,
+        ref_type=ref_type,
+        directory=directory,
+    ).to_body()
 
 
 def _place(target: str | None) -> str | None:
@@ -150,8 +200,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         )
 
     async def get_stack(stack_id: StackId, org: Org = None) -> dict[str, Any]:
-        """One stack: settings, status, engine and version, `source` (connector, repository,
-        branch or tag, directory), runner pool, where its state lives (`state`:
+        """One stack: settings, status, engine and version, `connection_type` (`vcs`: runs from
+        its repository; `cli`: from the engine's CLI), `source` (connector, repository, branch
+        or tag, directory; null for a CLI stack), runner pool, where its state lives (`state`:
         Bentra-managed with its serial, or a state backend and key), `auto_apply`, attached
         `collections`, `latest_run` and `created_by`."""
         return await client.get(org, stack(stack_id))
@@ -167,25 +218,34 @@ def build(client: BentraClient) -> list[ToolSpec]:
                 "or digit.",
             ),
         ],
-        connector_id: Annotated[
-            str, Field(description="The connector that reads the code (list_connectors).")
-        ],
-        repository: Annotated[
-            str,
-            Field(description="The repository's https URL (list_repositories gives `html_url`)."),
-        ],
-        ref: Annotated[
-            str, Field(min_length=1, description="The branch or tag (list_repository_refs).")
-        ],
         engine: Literal["opentofu", "terraform"],
         engine_version: Annotated[
             str,
             Field(description='Exact release, e.g. "1.8.5" (Terraform up to 1.5.7).'),
         ],
+        connection_type: Annotated[
+            ConnectionType,
+            Field(
+                description="vcs: its code is in a repository (connector_id, repository and ref "
+                "are required) and Bentra starts its runs. cli: no repository; people start its "
+                "runs from the Terraform or OpenTofu CLI, with the code there."
+            ),
+        ] = "vcs",
+        connector_id: Annotated[
+            str | None, Field(description="The connector that reads the code (list_connectors).")
+        ] = None,
+        repository: Annotated[
+            str | None,
+            Field(description="The repository's https URL (list_repositories gives `html_url`)."),
+        ] = None,
+        ref: Annotated[
+            str | None, Field(description="The branch or tag (list_repository_refs).")
+        ] = None,
         ref_type: Literal["branch", "tag"] = "branch",
         directory: Annotated[
             str, Field(description="The deployment root in the repository; empty = top level.")
         ] = "",
+        cli_match_mode: CliMatchMode = None,
         description: Annotated[str, Field(max_length=2000)] = "",
         tags: Tags | None = None,
         variables: Annotated[
@@ -243,31 +303,35 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Create a stack from a repository: the code at `directory` on `ref`, run with the
-        given engine. Needs a workspace Admin or, in a project, its maintain or admin role
-        (attaching `collections`: admin). Bentra packs the source before the first run.
-        Queues nothing: start an operation next (run_stack_operation, usually `plan`). A
-        workflow can also create stacks with a `stack:` step (bentra://guides/infrastructure).
-        Team plan and above. Confirm the source, name, state location and variables with the
-        user first."""
+        """Create a stack from a repository (the code at `directory` on `ref`, run with the
+        given engine) or, with connection_type `cli`, one driven from the engine's CLI. Needs a
+        workspace Admin or, in a project, its maintain or admin role (attaching `collections`:
+        admin). Bentra packs the source before the first run. Queues nothing: start an operation
+        next (run_stack_operation, usually `plan`). For a CLI stack the user copies its `cloud`
+        block from the stack's Settings -> Version Control in Bentra and runs the engine in their
+        own directory. A workflow can also create stacks with a `stack:` step
+        (bentra://guides/infrastructure). Team plan and above. Confirm the source, name, state
+        location and variables with the user first."""
+        source = _new_source(connection_type, connector_id, repository, ref, ref_type, directory)
+        if source is not None and cli_match_mode:
+            raise ToolError("cli_match_mode needs connection_type=cli.")
         body: dict[str, Any] = {
             "workspace": workspace,
             "name": name,
             "engine": engine,
             "engine_version": engine_version,
-            "source": {
-                "connector_id": uid(connector_id, "connector_id"),
-                "repository": repository,
-                "ref": ref,
-                "ref_type": ref_type,
-                "directory": directory,
-            },
             "description": description,
             "tags": tags or [],
             "variables": [v.model_dump() for v in variables or []],
             "collections": [uid(c, "collection id") for c in collections or []],
             "auto_apply": auto_apply,
         }
+        if source is None:
+            body["connection_type"] = "cli"
+        else:
+            body["source"] = source
+        if cli_match_mode:
+            body["cli_match_mode"] = cli_match_mode
         if state_backend:
             body["state_backend"] = state_backend
         if state_key:
@@ -287,6 +351,21 @@ def build(client: BentraClient) -> list[ToolSpec]:
         name: Annotated[str | None, Field(min_length=1, max_length=100)] = None,
         description: Annotated[str | None, Field(max_length=2000)] = None,
         tags: Tags | None = None,
+        engine_version: Annotated[
+            str | None, Field(description='Exact release of the stack\'s engine, e.g. "1.8.5".')
+        ] = None,
+        source: Annotated[
+            StackSource | None,
+            Field(description="Where its code is. The whole source: it replaces the current one."),
+        ] = None,
+        connection_type: Annotated[
+            ConnectionType | None,
+            Field(
+                description="cli: run it from the engine's CLI, which clears the source. vcs: run "
+                "it from a repository; pass `source` too."
+            ),
+        ] = None,
+        cli_match_mode: CliMatchMode = None,
         runner_pool_id: Annotated[
             str | None, Field(description="Runner pool to run on (list_runner_pools).")
         ] = None,
@@ -309,9 +388,14 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Change a stack's name, description, tags, project, runner pool or auto-apply. Only
-        what you pass changes. The source, engine, version and state location never change
-        here.
+        """Change a stack's name, description, tags, project, runner pool, auto-apply, engine
+        version, source or connection. Only what you pass changes, all or nothing. The engine
+        never changes, and the state location only with move_stack_state.
+
+        A new source, version or connection counts from the next run: other code can plan to
+        destroy what the stack holds, so confirm it with the user and read the next plan with
+        them. The source and connection can't change while a run is open (409
+        `stack_has_open_runs`).
 
         Turning auto-apply **on** is refused (403 `scope_required`) with the token an AI agent
         signs in with, whatever the user's role, and nothing else in the call is saved. Ask
@@ -319,9 +403,18 @@ def build(client: BentraClient) -> list[ToolSpec]:
         approve each plan with approve_run. Turning it off works."""
         body: dict[str, Any] = {
             k: v
-            for k, v in {"name": name, "description": description, "tags": tags}.items()
+            for k, v in {
+                "name": name,
+                "description": description,
+                "tags": tags,
+                "engine_version": engine_version,
+                "connection_type": connection_type,
+                "cli_match_mode": cli_match_mode,
+            }.items()
             if v is not None
         }
+        if source is not None:
+            body["source"] = source.to_body()
         if use_default_runner_pool:
             body["runner_pool"] = None
         elif runner_pool_id:
@@ -360,6 +453,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read the plan (list_stack_plans, get_stack_plan) and show the user what will change;
         only on their word approve it with approve_run on that run (reject_run discards it).
         A destroy plan is approved by a person in Bentra: give them the run's `url`.
+        A CLI stack takes no operations here (409 `stack_is_cli`): its runs start from the CLI.
         apply and destroy change real infrastructure, and destroy deletes all of it: confirm
         with the user before queuing either."""
         return await client.post(org, stack(stack_id) + "operations/", {"operation": operation})

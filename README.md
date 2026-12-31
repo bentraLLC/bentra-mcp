@@ -98,14 +98,14 @@ permissions.
   shows the choices with their plan; with one organization (or a local token) you never need it.
 - **Toolsets**: `org` (workspaces, connectors, repositories, branches/tags, runner pools),
   `workflows` (create local or repo-backed, details, settings, schedule, portal listing,
-  status), `access` (approvers, workflow roles, form sharing), `files` (local workflow files,
+  status), `access` (approvers, workflow roles, form sharing, which workflows may trigger a workflow), `files` (local workflow files,
   versions, pinning a version), `variables`, `requests` (submit, follow, comment, update,
   approve/reject), `runs` (including logs), `datasets` (job datasets: promote, freeze, data
   sharing and read grants), `admin` (organization, plan and usage, account organizations, your theme preference, portal branding, icon and logo,
   members, invitations, workspaces, groups), `audit` (the organization audit log,
   Enterprise: `list_audit_events`), `modules` (the module registry: inspect,
   register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules),
-  `stacks` (Terraform and OpenTofu stacks: create them from a repository, change and archive them, group them in projects, give stack and project roles (admin, maintain, write, read), queue validate, plan,
+  `stacks` (Terraform and OpenTofu stacks: create them from a repository or for the engine's CLI, change (source included) and archive them, group them in projects, give stack and project roles (admin, maintain, write, read), queue validate, plan,
   apply, refresh and destroy, read their plans, resources, outputs and state version history,
   their variables, attached collections, the cloud identity providers they sign in with (secretless: Bentra-issued
   OIDC tokens or the runner's own identity, one for both or separate for plan and apply), what a
