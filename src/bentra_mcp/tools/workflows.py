@@ -291,7 +291,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Change only the settings you pass; everything else stays as is. Form, portal
         and approval settings apply to request workflows; manual_trigger_enabled
         and schedule to job workflows. Passing a setting of the other type is rejected.
-        Approvers themselves are managed with add_approver."""
+        Approvers themselves are managed with add_approver. Making approval easier
+        (require_approvers false, a lower required_approvals, allow_self_approval true) is
+        refused with the token an AI agent signs in with (403 `skip_approval_required`): a
+        person does it in Bentra, don't retry."""
         changes = {
             key: value
             for key, value in {

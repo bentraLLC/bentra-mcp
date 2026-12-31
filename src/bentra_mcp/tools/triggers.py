@@ -42,7 +42,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
     ) -> dict[str, Any]:
         """Change whether other workflows may start this one, and from where. Off by default.
         Each source workflow also needs a grant (grant_workflow_trigger). Needs the workflow's
-        admin role. Confirm with the user first."""
+        admin role. When it would put a grant with auto-approve to work, it is refused (403)
+        with the token an AI agent signs in with. Confirm with the user first."""
         body = {
             k: v
             for k, v in {

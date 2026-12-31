@@ -103,7 +103,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         approver_id: Annotated[str, Field(description="`id` from list_approvers (user or group).")],
         org: Org = None,
     ) -> dict[str, Any]:
-        """Stop a user or group from being a designated approver."""
+        """Stop a user or group from being a designated approver. That makes approval easier, so
+        with the token an AI agent signs in with it is refused (403 `skip_approval_required`):
+        a person does it in Bentra, don't retry."""
         return await client.delete(
             org, path(workflow_id, f"approvers/{uid(approver_id, 'approver_id')}/")
         )
