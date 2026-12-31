@@ -318,7 +318,14 @@ CASES = [
         {},
         {"form_data": {"bucket": "logs-eu"}},
     ),
-    ("approve_request", {"request_id": REQ}, "POST", f"requests/{REQ}/approve/", {}, {"notes": ""}),
+    (
+        "approve_request",
+        {"request_id": REQ, "revision": 2},
+        "POST",
+        f"requests/{REQ}/approve/",
+        {},
+        {"notes": "", "revision": 2},
+    ),
     ("start_request", {"request_id": REQ}, "POST", f"requests/{REQ}/start/", {}, None),
     (
         "reject_request",
@@ -329,12 +336,28 @@ CASES = [
         {"notes": "wrong region"},
     ),
     (
+        "reject_request",
+        {"request_id": REQ, "notes": "wrong region", "revision": 0},
+        "POST",
+        f"requests/{REQ}/reject/",
+        {},
+        {"notes": "wrong region", "revision": 0},
+    ),
+    (
         "request_changes",
         {"request_id": REQ, "notes": "use eu"},
         "POST",
         f"requests/{REQ}/request-changes/",
         {},
         {"notes": "use eu"},
+    ),
+    (
+        "request_changes",
+        {"request_id": REQ, "notes": "use eu", "revision": 3},
+        "POST",
+        f"requests/{REQ}/request-changes/",
+        {},
+        {"notes": "use eu", "revision": 3},
     ),
     (
         "trigger_run",
@@ -1124,4 +1147,10 @@ async def test_module_tools_validate_before_calling_bentra(server, bentra):
             "inspect_module_source",
             {"connector_id": CON, "repository": "acme/platform", "ref": "main"},
         )
+    assert bentra.calls == []
+
+
+async def test_approving_needs_the_revision_that_was_read(server, bentra):
+    with pytest.raises(ToolError, match="revision"):
+        await server.call_tool("approve_request", {"request_id": REQ})
     assert bentra.calls == []

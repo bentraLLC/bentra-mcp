@@ -10,11 +10,19 @@ from . import Org, ToolSpec, destructive, read, uid, write
 
 RequestId = Annotated[str, Field(description="Request UUID.")]
 CommentId = Annotated[str, Field(description="Comment id, from list_request_comments.")]
+REVISION_HELP = (
+    "`revision` from the get_request the decision is based on. If the submitter has changed "
+    "the answers since, this is refused with a conflict: read the request again."
+)
 Reaction = Literal["👍", "❤️", "😂", "🎉", "👀", "🚀", "👎", "😮"]
 
 
 def _comment_url(request_id: str, comment_id: str) -> str:
     return f"requests/{uid(request_id, 'request_id')}/comments/{uid(comment_id, 'comment_id')}/"
+
+
+def _decision(notes: str, revision: int | None) -> dict[str, Any]:
+    return {"notes": notes} if revision is None else {"notes": notes, "revision": revision}
 
 
 Status = Literal[
@@ -80,7 +88,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         )
 
     async def get_request(request_id: RequestId, org: Org = None) -> dict[str, Any]:
-        """One request: submitted form_data, status, each designated approver's decision
+        """One request: submitted form_data and their `revision` (it goes up when the submitter
+        updates them; approve_request needs it), status, each designated approver's decision
         (`approvals`: waiting / approved / rejected / changes_requested), its run, and what you
         may do with it (`capabilities`: can_cancel, can_edit, can_approve, ...)."""
         return await client.get(org, f"requests/{uid(request_id, 'request_id')}/")
@@ -182,12 +191,18 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.post(org, f"requests/{uid(request_id, 'request_id')}/cancel/")
 
     async def approve_request(
-        request_id: RequestId, notes: str = "", org: Org = None
+        request_id: RequestId,
+        revision: Annotated[int, Field(ge=0, description=REVISION_HELP)],
+        notes: str = "",
+        org: Org = None,
     ) -> dict[str, Any]:
-        """Approve as a designated approver. If this is the last approval needed, the workflow
-        starts running."""
+        """Approve as a designated approver, for the answers you read with get_request and
+        showed the user (`revision`). If this is the last approval needed, the workflow starts
+        running."""
         return await client.post(
-            org, f"requests/{uid(request_id, 'request_id')}/approve/", {"notes": notes}
+            org,
+            f"requests/{uid(request_id, 'request_id')}/approve/",
+            _decision(notes, revision),
         )
 
     async def start_request(request_id: RequestId, org: Org = None) -> dict[str, Any]:
@@ -200,21 +215,27 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def reject_request(
         request_id: RequestId,
         notes: Annotated[str, Field(min_length=1, description="Reason shown to the submitter.")],
+        revision: Annotated[int | None, Field(ge=0, description=REVISION_HELP)] = None,
         org: Org = None,
     ) -> dict[str, Any]:
         """Reject as a designated approver. The request is closed."""
         return await client.post(
-            org, f"requests/{uid(request_id, 'request_id')}/reject/", {"notes": notes}
+            org,
+            f"requests/{uid(request_id, 'request_id')}/reject/",
+            _decision(notes, revision),
         )
 
     async def request_changes(
         request_id: RequestId,
         notes: Annotated[str, Field(min_length=1, description="What the submitter should change.")],
+        revision: Annotated[int | None, Field(ge=0, description=REVISION_HELP)] = None,
         org: Org = None,
     ) -> dict[str, Any]:
         """Send the request back to the submitter for changes, as a designated approver."""
         return await client.post(
-            org, f"requests/{uid(request_id, 'request_id')}/request-changes/", {"notes": notes}
+            org,
+            f"requests/{uid(request_id, 'request_id')}/request-changes/",
+            _decision(notes, revision),
         )
 
     return [

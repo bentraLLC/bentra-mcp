@@ -207,8 +207,10 @@ running as soon as they're submitted.
 - Follow: get_request shows each approver's decision (`approvals`) and what you can do
   (`capabilities`). get_request_activity is the full history, newest first.
 - Your approval queue: list_requests(awaiting_me=true).
-- Decide: approve_request (notes optional), reject_request / request_changes (notes required:
-  they're shown to the submitter). Only designated approvers can decide.
+- Decide: approve_request with the `revision` of the answers you read (get_request; notes
+  optional), reject_request / request_changes (notes required: they're shown to the submitter).
+  Only designated approvers can decide. A conflict means the submitter changed the answers:
+  read the request again and show the user what is new before deciding.
 - Held: if the workflow doesn't start runs on approval, an approved request waits; start it
   with start_request (`capabilities.can_start`).
 - Talk: list_request_comments (threads, newest first, with replies and reactions);
