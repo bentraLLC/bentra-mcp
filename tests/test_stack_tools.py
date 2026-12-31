@@ -157,7 +157,15 @@ CASES = [
         {"stack_id": STACK},
         "GET",
         f"stacks/{STACK}/permissions/",
-        {},
+        PAGE_100,
+        None,
+    ),
+    (
+        "list_stack_permissions",
+        {"stack_id": STACK, "page": 2, "page_size": 20},
+        "GET",
+        f"stacks/{STACK}/permissions/",
+        {"page": "2", "page_size": "20"},
         None,
     ),
     (

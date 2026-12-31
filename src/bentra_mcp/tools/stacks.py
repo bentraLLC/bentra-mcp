@@ -600,12 +600,17 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     # -- roles ---------------------------------------------------------------------------
 
-    async def list_stack_permissions(stack_id: StackId, org: Org = None) -> dict[str, Any]:
-        """Who holds a role on the stack: each grant's `id`, `role` (admin or editor) and
-        `principal` (a user with email, or a group with name). The workspace's Admins are
-        admins without a grant. Roles on the stack's project count too and aren't listed here
-        (list_project_grants); everyone else in the workspace can only read the stack."""
-        return await client.get(org, stack(stack_id) + "permissions/")
+    async def list_stack_permissions(
+        stack_id: StackId, page: Page = 1, page_size: PageSize = 100, org: Org = None
+    ) -> dict[str, Any]:
+        """Who holds a role on the stack, paged (`count`, `next`, `results`): each grant's `id`,
+        `role` (admin or editor) and `principal` (a user with email, or a group with name). The
+        workspace's Admins are admins without a grant. Roles on the stack's project count too and
+        aren't listed here (list_project_grants); everyone else in the workspace can only read
+        the stack."""
+        return await client.get(
+            org, stack(stack_id) + "permissions/", page=page, page_size=page_size
+        )
 
     async def set_stack_permission(
         stack_id: StackId,
