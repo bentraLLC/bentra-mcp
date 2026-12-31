@@ -36,6 +36,7 @@ from .tools import (
     requests,
     runs,
     stacks,
+    state_backends,
     triggers,
     variables,
     workflows,
@@ -58,6 +59,7 @@ TOOLSET_BUILDERS = {
     "modules": modules.build,
     "stacks": lambda client: [
         *stacks.build(client),
+        *state_backends.build(client),
         *projects.build(client),
         *identity.build(client),
     ],
