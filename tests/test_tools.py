@@ -386,7 +386,14 @@ CASES = [
         {"page": "1", "status": "needs_approval"},
         None,
     ),
-    ("approve_run", {"run_id": RUN}, "POST", f"runs/{RUN}/approve/", {}, {"note": ""}),
+    (
+        "approve_run",
+        {"run_id": RUN},
+        "POST",
+        f"runs/{RUN}/approve/",
+        {},
+        {"note": "", "allow_destroy": False},
+    ),
     (
         "reject_run",
         {"run_id": RUN, "note": "wrong env"},

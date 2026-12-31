@@ -31,7 +31,7 @@ Bentra never gives those scopes to an agent's token and there are no tools for t
 | `publish:modules` | Validate modules, choose the active version, deprecate or revoke versions (releases come from `version` in module.yaml) |
 | `read:stacks` | Stacks: their runs, plan summaries and changes, resources, outputs, variables (never a secret value), attached collections, stack and project role grants and state version metadata |
 | `manage:stacks` | Create stacks, change their settings, variables, roles and attached collections, archive them, move where their state is kept; create, change and delete projects and give roles on them |
-| `operate:stacks` | Queue validate, plan, apply, refresh and destroy on stacks (approving a plan is `manage:runs`) |
+| `operate:stacks` | Queue validate, plan, apply, refresh and destroy on stacks (approving a plan is `manage:runs`; one that destroys or replaces a resource is approved by a person in Bentra, never through this server) |
 | `read:state_backends` / `manage:state_backends` | Read / create, change and delete state backends, the organization's or a workspace's (settings only, never credentials) |
 | `read:identity_providers` | Cloud identity providers (identifiers only), where they are available and the subjects a cloud has to trust |
 | `manage:identity_providers` | Create, change and delete cloud identity providers and choose where they are available (selecting one on a stack is `manage:stacks`) |

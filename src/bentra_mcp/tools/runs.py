@@ -100,12 +100,16 @@ def build(client: BentraClient) -> list[ToolSpec]:
         for the workflow's editors and admins and, on a request workflow, the form's
         approvers; on a stack's run, for the stack's editors and admins.
 
-        A stack's **destroy** plan can't be approved with the token an AI agent signs in with
-        (403 `scope_required`), even when the user may approve it. Don't retry: show them the
+        A stack's plan that **destroys or replaces** any resource can't be approved here (403
+        `scope_required`), even when the user may approve it. Don't retry: show them the
         plan (get_stack_plan) and the run's `url` (from run_stack_operation or
         list_stack_runs), and ask them to approve it in Bentra. Approving other plans, and
         rejecting any, works."""
-        return await client.post(org, f"runs/{uid(run_id, 'run_id')}/approve/", {"note": note})
+        return await client.post(
+            org,
+            f"runs/{uid(run_id, 'run_id')}/approve/",
+            {"note": note, "allow_destroy": False},
+        )
 
     async def reject_run(
         run_id: RunId,

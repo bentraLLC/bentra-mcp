@@ -638,18 +638,21 @@ Runs of a stack start one at a time, oldest first. Follow one with get_run and g
 When it stops for approval (status `needs_approval`): list_stack_plans / get_stack_plan show
 the counts and changed addresses, deletes and replacements first (a long plan's rest:
 list_stack_plan_changes); show them to the user, and only on their word call
-**approve_run** on that run (reject_run discards the plan). A plan expires 72 hours after it
+**approve_run** on that run (reject_run discards the plan). It refuses a plan that deletes
+anything: see below. A plan expires 72 hours after it
 was made and is refused once the state has moved on; queue a new operation then. With
 auto-apply on, apply and refresh skip the approval; destroy never does.
 
 **Three things a person does in Bentra.** The token an AI agent signs in with can't do them,
 whatever the user's role (don't retry or look for another way):
-- **Approve a destroy.** Show the user the plan and give them the run's `url`
+- **Approve a plan that destroys or replaces any resource**: a destroy, or an apply whose plan
+  counts a `destroy` or `replace`. Show the user the plan and give them the run's `url`
   (run_stack_operation and list_stack_runs return it) to approve it.
   You can still queue the destroy, and discard its plan with reject_run.
 - **Turn auto-apply on** (create_stack or update_stack with `auto_apply: true`). Create the
   stack with it off, then ask the user to turn it on under the stack's Settings -> General.
-  Until then, approve each plan with approve_run on their word. You can turn it off.
+  Until then, approve each plan that deletes nothing with approve_run on their word. You can
+  turn it off.
 - **Confirm the state after a lost apply.** When Bentra lost contact with a runner during an
   apply, it can't know what was changed, so the stack's next runs wait. They start again when
   the runner reports after all, or when someone who may approve its plans has checked the state

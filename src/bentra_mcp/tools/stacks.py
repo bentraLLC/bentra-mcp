@@ -439,7 +439,8 @@ def build(client: BentraClient) -> list[ToolSpec]:
         When an apply, refresh or destroy stops for approval (run status `needs_approval`),
         read the plan (list_stack_plans, get_stack_plan) and show the user what will change;
         only on their word approve it with approve_run on that run (reject_run discards it).
-        A destroy plan is approved by a person in Bentra: give them the run's `url`.
+        A plan that destroys or replaces any resource (`destroy` or `replace` above 0) is
+        approved by a person in Bentra: give them the run's `url`.
         A CLI stack takes no operations here (409 `stack_is_cli`): its runs start from the CLI.
         apply and destroy change real infrastructure, and destroy deletes all of it: confirm
         with the user before queuing either."""

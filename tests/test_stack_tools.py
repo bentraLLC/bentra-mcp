@@ -647,7 +647,7 @@ async def test_texts_say_what_an_agents_token_cannot_approve(server):
         auto_apply = tools[name].input_schema["properties"]["auto_apply"]
         assert "refused" in auto_apply["description"], name
     guide = list(await server.read_resource("bentra://guides/infrastructure"))[0].content
-    assert "**Approve a destroy.**" in guide
+    assert "**Approve a plan that destroys or replaces any resource**" in guide
     assert "**Turn auto-apply on**" in guide
 
 
