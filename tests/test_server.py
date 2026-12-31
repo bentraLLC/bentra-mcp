@@ -29,6 +29,12 @@ async def test_every_tool_has_a_description(server):
         assert tool.description and len(tool.description) > 20, tool.name
 
 
+async def test_delete_workspace_says_what_blocks_it(server):
+    description = (await tool_map(server))["delete_workspace"].description
+    for held in ("stacks", "projects", "state backends", "identity providers", "runner pools"):
+        assert held in description, held
+
+
 async def test_read_only_registers_only_reads_and_no_prompt(config, client):
     server = build_server(replace(config, read_only=True), client)
     tools = await tool_map(server)

@@ -293,7 +293,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
 
     async def delete_workspace(workspace: Workspace, org: Org = None) -> dict[str, Any]:
         """Delete an empty workspace. One that still has workflows, runs, requests, variable
-        collections or runner pools is refused; the default workspace can't be deleted."""
+        collections, runner pools, stacks, projects, state backends or identity providers is
+        refused, and the error names what is in the way; the default workspace can't be deleted.
+        Confirm with the user first."""
         return await client.delete(org, f"workspaces/{workspace}/")
 
     async def list_workspace_members(
