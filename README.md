@@ -59,7 +59,7 @@ Settings come from environment variables:
 | `BENTRA_API_TOKEN` | yes | The token from step 1 |
 | `BENTRA_ACCOUNT` | no | For the `account` tools: your account's ID (the `<id>` in the account console's URL, `/account/<id>/`). With it, `BENTRA_ORG` and `BENTRA_API_TOKEN` become optional |
 | `BENTRA_ACCOUNT_TOKEN` | with `BENTRA_ACCOUNT` | An account API token (account console → API tokens). A different credential from the organization token |
-| `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin,audit,modules,account` (default: all) |
+| `BENTRA_TOOLSETS` | no | Comma list of `org,workflows,access,files,variables,requests,runs,datasets,admin,audit,modules,stacks,account` (default: all) |
 | `BENTRA_READ_ONLY` | no | `true` to expose only read tools |
 | `BENTRA_TIMEOUT_SECONDS` | no | Seconds a call to Bentra may take before the tool fails (default 30) |
 
@@ -98,13 +98,19 @@ permissions.
   shows the choices with their plan; with one organization (or a local token) you never need it.
 - **Toolsets**: `org` (workspaces, connectors, repositories, branches/tags, runner pools),
   `workflows` (create local or repo-backed, details, settings, schedule, portal listing,
-  status), `access` (approvers, workflow roles, form sharing), `files` (local workflow files,
+  status), `access` (approvers, workflow roles, form sharing, which workflows may trigger a workflow), `files` (local workflow files,
   versions, pinning a version), `variables`, `requests` (submit, follow, comment, update,
   approve/reject), `runs` (including logs), `datasets` (job datasets: promote, freeze, data
   sharing and read grants), `admin` (organization, plan and usage, account organizations, your theme preference, portal branding, icon and logo,
   members, invitations, workspaces, groups), `audit` (the organization audit log,
   Enterprise: `list_audit_events`), `modules` (the module registry: inspect,
   register, refresh (which releases a new module.yaml version), validate, choose the active version and deprecate modules),
+  `stacks` (Terraform and OpenTofu stacks: create them from a repository or for the engine's CLI, change (source included) and archive them, group them in projects, give stack and project roles (admin, maintain, write, read), queue validate, plan,
+  apply, refresh and destroy, read their plans, resources, outputs and state version history,
+  their variables, attached collections, the cloud identity providers they sign in with (secretless: Bentra-issued
+  OIDC tokens or the runner's own identity, one for both or separate for plan and apply), what a
+  cloud has to trust, the state backends of the organization and its workspaces, and moving a stack's state between them and Bentra; a plan
+  waiting for approval is approved with `approve_run`, except one that destroys or replaces a resource: approving that and turning auto-apply on are left to a person in Bentra; no tool downloads, copies or rolls back state),
   `account` (the account console, Enterprise, account admins only: `list_accounts`,
   `get_account`, the account's admins, its identity configuration (single sign-on, directory, domains, each
   organization's automatic join), its users (invite, suspend, reactivate, remove,
@@ -120,6 +126,7 @@ permissions.
   overwrites, publishing, archiving, removals and approvals are marked destructive.
 - **Resources**: `bentra://schemas/form`, the JSON schema `form.yml` must satisfy;
   `bentra://schemas/module` for a module's `module.yaml`; `bentra://guides/modules`;
+  `bentra://guides/infrastructure` (stacks);
   task guides `bentra://guides/create-workflow` (repo or Bentra-stored, version pinning,
   approvers, schedule, portal listing), `bentra://guides/requests` (lifecycle, approvals,
   comments, debugging runs), `bentra://guides/set-up-portal` and

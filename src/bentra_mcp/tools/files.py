@@ -119,7 +119,11 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def get_sync_status(workflow_id: RepoWorkflowId, org: Org = None) -> dict[str, Any]:
         """How a repository workflow's published version relates to its repository: `state`
         (synced, pending, syncing, failed, connection_expired), the active version and commit,
-        the last sync time and error, and whether the repo has a newer unpublished commit."""
+        the last sync time and error, and whether the repo has a newer unpublished commit.
+        `active_version.warnings` lists what the published snapshot left out (symlinks that
+        point outside the repository, to a folder or nowhere, and special files): `total`,
+        `more` and the first `items` (`path`, `reason`, `message`). Links to files inside the
+        repository are copied in and never listed. Warnings don't stop a sync."""
         return await client.get(org, f"{base(workflow_id)}/sync/")
 
     async def sync_workflow(workflow_id: RepoWorkflowId, org: Org = None) -> dict[str, Any]:

@@ -23,38 +23,40 @@ API = "/orgs/acme/api/v1/"
 CASES = [
     # tool, arguments, method, path, query, json body
     ("list_workflows", {}, "GET", "workflows/", {"page": "1", "page_size": "25"}, None),
+    (
+        "list_workflows",
+        {"identity": "denied"},
+        "GET",
+        "workflows/",
+        {"page": "1", "page_size": "25", "identity": "denied"},
+        None,
+    ),
     ("get_workflow", {"workflow_id": WF}, "GET", f"workflows/{WF}/", {}, None),
     (
-        "create_workflow",
-        {
-            "workspace": "default",
-            "name": "Bucket",
-            "workflow_type": "request",
-            "tags": [{"key": "team", "value": "infra"}],
-        },
-        "POST",
-        "workflows/",
+        "get_workflow_identity",
+        {"workflow_id": WF},
+        "GET",
+        f"workflows/{WF}/identity/",
         {},
-        {
-            "workspace": "default",
-            "name": "Bucket",
-            "workflow_type": "request",
-            "description": "",
-            "tags": [{"key": "team", "value": "infra"}],
-        },
+        None,
     ),
     (
         "create_workflow",
-        {"workspace": "default", "name": "Network", "workflow_type": "iac"},
+        {
+            "workspace": "default",
+            "name": "Bucket",
+            "workflow_type": "request",
+            "tags": [{"key": "team", "value": "infra"}],
+        },
         "POST",
         "workflows/",
         {},
         {
             "workspace": "default",
-            "name": "Network",
-            "workflow_type": "iac",
+            "name": "Bucket",
+            "workflow_type": "request",
             "description": "",
-            "tags": [],
+            "tags": [{"key": "team", "value": "infra"}],
         },
     ),
     (
@@ -95,6 +97,15 @@ CASES = [
         f"workflows/{WF}/form/",
         {},
         {"yaml": "name: x", "acknowledge_invalid": False, "branch_name": "bentra/form"},
+    ),
+    ("get_workflow_file", {"workflow_id": WF}, "GET", f"workflows/{WF}/workflow-file/", {}, None),
+    (
+        "update_workflow_file",
+        {"workflow_id": WF, "yaml": "steps: []", "commit_message": "Edit steps"},
+        "PUT",
+        f"workflows/{WF}/workflow-file/",
+        {},
+        {"yaml": "steps: []", "acknowledge_invalid": False, "commit_message": "Edit steps"},
     ),
     ("list_files", {"workflow_id": WF}, "GET", f"workflows/{WF}/files/", {}, None),
     (
@@ -307,7 +318,14 @@ CASES = [
         {},
         {"form_data": {"bucket": "logs-eu"}},
     ),
-    ("approve_request", {"request_id": REQ}, "POST", f"requests/{REQ}/approve/", {}, {"notes": ""}),
+    (
+        "approve_request",
+        {"request_id": REQ, "revision": 2},
+        "POST",
+        f"requests/{REQ}/approve/",
+        {},
+        {"notes": "", "revision": 2},
+    ),
     ("start_request", {"request_id": REQ}, "POST", f"requests/{REQ}/start/", {}, None),
     (
         "reject_request",
@@ -318,12 +336,28 @@ CASES = [
         {"notes": "wrong region"},
     ),
     (
+        "reject_request",
+        {"request_id": REQ, "notes": "wrong region", "revision": 0},
+        "POST",
+        f"requests/{REQ}/reject/",
+        {},
+        {"notes": "wrong region", "revision": 0},
+    ),
+    (
         "request_changes",
         {"request_id": REQ, "notes": "use eu"},
         "POST",
         f"requests/{REQ}/request-changes/",
         {},
         {"notes": "use eu"},
+    ),
+    (
+        "request_changes",
+        {"request_id": REQ, "notes": "use eu", "revision": 3},
+        "POST",
+        f"requests/{REQ}/request-changes/",
+        {},
+        {"notes": "use eu", "revision": 3},
     ),
     (
         "trigger_run",
@@ -352,7 +386,14 @@ CASES = [
         {"page": "1", "status": "needs_approval"},
         None,
     ),
-    ("approve_run", {"run_id": RUN}, "POST", f"runs/{RUN}/approve/", {}, {"note": ""}),
+    (
+        "approve_run",
+        {"run_id": RUN},
+        "POST",
+        f"runs/{RUN}/approve/",
+        {},
+        {"note": "", "allow_destroy": False},
+    ),
     (
         "reject_run",
         {"run_id": RUN, "note": "wrong env"},
@@ -386,14 +427,6 @@ CASES = [
         f"connectors/{CON}/",
         {},
         {"name": "GH", "workspaces": ["data"]},
-    ),
-    (
-        "set_connector_write_access",
-        {"connector_id": CON, "form_pull_requests": True},
-        "PATCH",
-        f"connectors/{CON}/",
-        {},
-        {"write_access": {"form_pull_requests": True}},
     ),
     (
         "add_connector_maintainer",
@@ -732,11 +765,11 @@ CASES = [
     ("delete_workspace", {"workspace": "data"}, "DELETE", "workspaces/data/", {}, None),
     (
         "add_workspace_member",
-        {"workspace": "data", "users": ["bob"], "groups": ["Platform"], "role": "owner"},
+        {"workspace": "data", "users": ["bob"], "groups": ["Platform"], "role": "admin"},
         "POST",
         "workspaces/data/members/",
         {},
-        {"users": ["bob"], "groups": ["Platform"], "role": "owner"},
+        {"users": ["bob"], "groups": ["Platform"], "role": "admin"},
     ),
     (
         "list_workspace_members",
@@ -759,6 +792,22 @@ CASES = [
         {"workspace": "data", "workspace_member_id": ITEM},
         "DELETE",
         f"workspaces/data/members/{ITEM}/",
+        {},
+        None,
+    ),
+    (
+        "change_workspace_group_role",
+        {"workspace": "data", "workspace_group_id": ITEM, "role": "admin"},
+        "PATCH",
+        f"workspaces/data/groups/{ITEM}/",
+        {},
+        {"role": "admin"},
+    ),
+    (
+        "remove_workspace_group",
+        {"workspace": "data", "workspace_group_id": ITEM},
+        "DELETE",
+        f"workspaces/data/groups/{ITEM}/",
         {},
         None,
     ),
@@ -1105,4 +1154,10 @@ async def test_module_tools_validate_before_calling_bentra(server, bentra):
             "inspect_module_source",
             {"connector_id": CON, "repository": "acme/platform", "ref": "main"},
         )
+    assert bentra.calls == []
+
+
+async def test_approving_needs_the_revision_that_was_read(server, bentra):
+    with pytest.raises(ToolError, match="revision"):
+        await server.call_tool("approve_request", {"request_id": REQ})
     assert bentra.calls == []

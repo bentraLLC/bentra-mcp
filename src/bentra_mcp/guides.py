@@ -48,6 +48,8 @@ Each form field `id` reaches the steps as an UPPER_CASE environment variable. Re
 `bentra://schemas/form` before writing form.yml. get_form / update_form read and change the
 form: Bentra-stored workflows save the draft (then publish_version); repo-backed ones get a
 pull request against the tracked branch, which someone must merge.
+get_workflow_file / update_workflow_file do the same for a repo-backed workflow's
+workflow.yml (a pull request); Bentra-stored ones change it with update_file.
 
 ### GitHub Actions steps
 A step can trigger a GitHub Actions workflow instead of running bash. It passes only when the
@@ -205,8 +207,10 @@ running as soon as they're submitted.
 - Follow: get_request shows each approver's decision (`approvals`) and what you can do
   (`capabilities`). get_request_activity is the full history, newest first.
 - Your approval queue: list_requests(awaiting_me=true).
-- Decide: approve_request (notes optional), reject_request / request_changes (notes required:
-  they're shown to the submitter). Only designated approvers can decide.
+- Decide: approve_request with the `revision` of the answers you read (get_request; notes
+  optional), reject_request / request_changes (notes required: they're shown to the submitter).
+  Only designated approvers can decide. A conflict means the submitter changed the answers:
+  read the request again and show the user what is new before deciding.
 - Held: if the workflow doesn't start runs on approval, an approved request waits; start it
   with start_request (`capabilities.can_start`).
 - Talk: list_request_comments (threads, newest first, with replies and reactions);
@@ -258,11 +262,12 @@ Needs the matching admin rights; a refused call means the user lacks them.
   list_invitations, revoke_invitation. change_member_role; making someone a requestor removes
   them from all workspaces and revokes their tokens. remove_member takes them out completely
   (workspaces, groups, roles, tokens). The last owner can't be demoted or removed.
-- Workspaces: create_workspace (you become owner), update_workspace (renaming changes the
-  slug), delete_workspace (empty, non-default only). Members: list_workspace_members
+- Workspaces: create_workspace (you become its Admin), update_workspace (the slug
+  stays), delete_workspace (empty, non-default only). Members: list_workspace_members
   (paged, query), list_workspace_groups, add_workspace_member(users and/or groups, role; org
-  admins for any workspace, workspace owners for theirs), change_workspace_member_role,
-  remove_workspace_member. Requestors can't join workspaces.
+  admins for any workspace, a workspace's Admins for theirs), change_workspace_member_role,
+  remove_workspace_member, change_workspace_group_role, remove_workspace_group. The roles
+  are admin and member. Requestors can't join workspaces.
 - Groups: create_group (you become owner), add_group_member (users and/or groups) /
   remove_group_member, add_group_owner / remove_group_owner (owners manage members; groups
   can't be owners), grant_group_workspace_access
@@ -455,10 +460,224 @@ then add a step to `workflow.yml`:
   wrong.
 """
 
+INFRASTRUCTURE = """\
+# Stacks
+
+A **stack** is one Terraform or OpenTofu deployment: its own code (a directory of a
+repository, on a branch or tag), engine and version, state, variables, roles, resources,
+outputs and run history. Stacks belong to a workspace, not to a workflow. Team plan and
+above (Beta: try it on non-production infrastructure first).
+
+## 1. Create a stack
+- **By hand**: create_stack(workspace, name, connector_id, repository, ref, engine,
+  engine_version, directory, ...). Find the parts with list_connectors, list_repositories
+  (`html_url`) and list_repository_refs. Needs a workspace Admin.
+  With `connection_type="cli"` it has no repository: people run it with the Terraform or OpenTofu
+  CLI from their own directory, through the `cloud` block shown on the stack's Settings ->
+  Version Control. run_stack_operation doesn't work on such a stack; you still read its runs and
+  plans and approve them. update_stack changes a stack's source, engine version and connection.
+  `identity_provider_ids` selects the identity providers its runs sign in with. Creating queues
+  nothing;
+  Bentra packs the source before the first run.
+- **From a workflow**: a `stack:` step creates a stack and queues its first run; the
+  workflow's run waits for that run, then continues. A workflow may have any number of
+  `stack:` steps, with ordinary steps before and after:
+
+      steps:
+        - id: ipam
+          run: ./reserve.sh            # writes cidr to $BENTRA_OUTPUT_FILE
+        - id: network
+          name: Create network stack
+          stack:
+            name: "${{ inputs.env }}-network"
+            source:
+              connector: infra-git     # a connector usable in the workspace, by name
+              repository: https://git.example.test/acme/infra
+              ref: main                # ref_type: branch (default) or tag
+              directory: envs/network
+            engine: opentofu
+            engine_version: "1.8.5"
+            state_backend: prod-state  # optional: Bentra-managed when left out
+            variables:
+              cidr: "${{ steps.ipam.outputs.cidr }}"
+            collections: [cloud-prod]
+            tags: ["env:${{ inputs.env }}"]
+            auto_apply: false          # the stack's lasting setting
+            initial_run:
+              operation: apply         # plan or apply (default apply)
+              auto_apply: true         # this first run only
+            timeout_minutes: 120
+        - run: ./register.sh "$(jq -r '.network.stack.id' "$BENTRA_STEP_OUTPUTS")"
+
+  The same step can be written `type: bentra.stack.create` with the block under `with:`
+  (runner 0.30.0+; on an older one the run waits).
+
+  The step acts as the **workflow's own identity**, never as the person who started the run. It
+  needs `stacks:create` where the stack goes, the permission of its first operation
+  (`stacks:plan` or `stacks:apply`), `stacks:approve` with either auto_apply, and with
+  collections `stacks:manage_collections` there and `collections:read` for each (a plan can expose
+  the collection's secrets, so say so before asking for it). `project:` puts the stack in a project,
+  and the grants on that project are enough; without it they must be on the whole workspace.
+  A workflow has no permissions until a workspace Admin grants them under its Settings > Execution >
+  Execution Identity: get_workflow_identity shows what it has, list_workflows(identity="denied")
+  the ones that need some. You can't grant them. Whoever can edit the YAML can use all of them.
+
+  Values may read `${{ inputs.<field> }}` and earlier steps' outputs, never `vars`. A
+  password answer may only go into a variable, which becomes a secret variable.
+  `initial_run.auto_apply` applies the first run without approval and nothing after it: a
+  later apply waits for approval unless the stack's own `auto_apply` is on. The step's
+  outputs are `conclusion`, `run_id`, `url` and `stack` (`id`, `name`, `status`, `url` and
+  the outputs that are not sensitive). A first run that fails fails the step. Needs runner
+  0.27.0+. validate_workflow checks the block before publish_version.
+
+With Bentra-managed state, keep `terraform { backend "http" {} }` in the code: Bentra fills
+in the address and credentials for every run.
+
+## 2. Who can do what
+Workspace members can read a stack. Its **editors** change settings and variables, queue
+operations and approve plans; its **admins** also manage roles and the state history. The
+workspace's Admins are admins of every stack in it. list_stack_permissions,
+set_stack_permission (user or group, `admin` or `editor`), remove_stack_permission. A
+`stack:` step can't give roles: put the stack in a project whose roles people already have.
+
+A role on a **project** counts on every stack in it, on top of any role on the stack:
+- `read`: see stacks, runs, state metadata and non-sensitive outputs; never raw state
+- `write`: also run operations, approve plans, set variables, and download or roll back raw
+  state (in Bentra, not here)
+- `maintain`: also create, configure and archive stacks, and manage access up to maintain
+- `admin`: everything, including the admin role, attaching collections and moving stacks
+
+list_project_grants, grant_project_role (user or group), update_project_role,
+revoke_project_role, or `grants` on create_project (workspace Admins). Nobody gives, changes
+or revokes a role above their own (403 `role_above_own`): a project admin or a workspace
+Admin has to do it.
+
+## 3. Choose where the state lives
+- **Bentra-managed** (default): every write is a version (list_stack_state_versions),
+  encrypted at rest, with locking.
+- **A state backend**: your own Azure Storage, S3 or GCS (list_state_backends with `usable_in`).
+  Organization owners and admins add them for every workspace (create_state_backend); a
+  workspace's Admins with `workspace`, for its stacks only. Pass it as `state_backend` to
+  create_stack, or name it in the `stack:` step. Bentra never stores, reads or versions that
+  state, and the runner needs `RUNNER_PLAN_KEY` to save plans of such a stack.
+
+The runner signs in to that storage with the identity provider the stack selects for the
+backend's cloud (azurerm: azure, s3: aws, gcs: gcp), so select one for the plan and the apply:
+both write, because planning takes the state lock. Without one: the stack's `env` variables,
+then attached collections (`ARM_*`, `AWS_*`, `GOOGLE_*`), then the runner's own identity.
+
+**Moving** (move_stack_state; the stack's admins and its project's maintainers) only changes where
+runs look: Bentra copies nothing. Order: get_stack_state_location with `target`, the user copies
+the state file to its `key`, move_stack_state, then a `plan` you read together. If it creates
+resources that exist (`state_warning` on get_stack_plan), don't apply it. Auto-apply is switched
+off by the move. Versions Bentra kept stay listed; moving back makes the last one current.
+
+## 4. Credentials: secretless first
+An **identity provider** says how stacks sign in to one cloud account. It is defined once, for
+the organization or for one workspace, and selected on each stack. It holds identifiers only,
+never a secret:
+- azure: `tenant_id`, `client_id`, `subscription_id`
+- aws: `role_arn`, `session_name`, `region`
+- gcp: `workload_identity_provider`, `service_account`
+- oidc (anything else that accepts an OIDC token): `env`, and an `audience`
+
+Two modes:
+- `bentra` (default): Bentra is an OIDC issuer and gives each run a 10-minute token; the
+  runner exchanges it with the cloud for the cloud's own short-lived credentials. The user
+  creates the trust once in the cloud (step 3 below).
+- `runner`: the runner's own managed or workload identity (AKS workload identity, an Azure
+  managed identity, EKS IRSA / Pod Identity, an EC2 instance profile, GKE workload
+  identity). Bentra issues nothing; every stack routed to that runner pool can use it.
+
+For a cloud with no provider selected, runs use any cloud credentials set as environment
+variables on the stack (`ARM_*`, `AWS_*`, `GOOGLE_*` in its variables or attached collections),
+and otherwise the runner's own identity. A cloud with a provider for only the plan or only the
+apply doesn't fall back: a run that needs the other fails.
+
+Set one up:
+1. list_stack_identity_options(stack_id) or list_identity_providers: is there one already?
+2. create_identity_provider(name, cloud, config, ...). Organization admins for the whole
+   organization, a workspace's Admins with `workspace`. `phase`: `both` (default), `plan` or
+   `apply`, so a plan can sign in with a read-only role. `limited` with workspaces, projects or
+   stacks restricts who can select it: a workspace alone means all its stacks, and projects or
+   stacks narrow a workspace that is listed too. set_identity_provider_availability changes it.
+3. get_trust_subjects(scope, id, phase): the issuer and the subject for the cloud's trust, at the
+   provider's own phase. The subject is made of ids, so show the user its `names` too:
+   `org:<org id>:workspace:<workspace id>:project:<project id|none>:stack:<stack id>`, ending in
+   `:plan` or `:apply` for a provider with that phase. A project, workspace or organization
+   gives a pattern ending in `*`, for AWS and Google Cloud; Azure matches exact subjects only,
+   one federated credential per stack and phase. Never trust the issuer alone. A pattern ending
+   in `:*` also accepts plan and apply tokens: trust an apply role with its `:apply` pattern.
+   For a limited provider trust only the places it is limited to, one subject each.
+4. select_stack_identity_provider(stack_id, cloud, provider_id): one for both, or one for the
+   plan and one for the apply. With only one of the two, runs that need the other fail.
+   clear_stack_identity_provider takes one off. Write access to the stack is enough.
+
+list_stack_identities shows what the next run uses and where each value comes from. A stack or
+collection `env` variable of the setting's name (e.g. `BENTRA_AWS_RUN_ROLE_ARN`) overrides a
+provider's value for that stack, for the plan and the apply. Deleting a provider, or narrowing
+where it is available, is refused while stacks select it and names them: ask the user before
+passing `detach`. A phase can't change while a stack selects the provider.
+
+A state backend also holds settings only: Bentra refuses keys, passwords, access keys, SAS
+tokens and client secrets; the engine reaches it as in step 3. A client secret
+in a variable collection attached to the stack (attach_stack_collection) also works but is
+not recommended (long-lived, rotated by hand). Never ask the user to paste a secret into
+chat. Stack variables (set_stack_variable): `terraform` (input variables) or `env` (the
+engine's environment); a secret value is write-only and never shown.
+
+## 5. Operate it
+run_stack_operation(stack_id, operation):
+- `validate`; `plan` (review only);
+- `apply`: plan, then apply after approval when anything changes;
+- `refresh`: refresh-only plan, then apply after approval;
+- `destroy`: destroy plan, then apply, always after approval. Deletes everything in the
+  stack: confirm with the user before queuing it.
+
+Runs of a stack start one at a time, oldest first. Follow one with get_run and get_run_logs.
+When it stops for approval (status `needs_approval`): list_stack_plans / get_stack_plan show
+the counts and changed addresses, deletes and replacements first (a long plan's rest:
+list_stack_plan_changes); show them to the user, and only on their word call
+**approve_run** on that run (reject_run discards the plan). It refuses a plan that deletes
+anything: see below. A plan expires 72 hours after it
+was made and is refused once the state has moved on; queue a new operation then. With
+auto-apply on, apply and refresh skip the approval; destroy never does.
+
+**Three things a person does in Bentra.** The token an AI agent signs in with can't do them,
+whatever the user's role (don't retry or look for another way):
+- **Approve a plan that destroys or replaces any resource**: a destroy, or an apply whose plan
+  counts a `destroy` or `replace`. Show the user the plan and give them the run's `url`
+  (run_stack_operation and list_stack_runs return it) to approve it.
+  You can still queue the destroy, and discard its plan with reject_run.
+- **Turn auto-apply on** (create_stack or update_stack with `auto_apply: true`). Create the
+  stack with it off, then ask the user to turn it on under the stack's Settings -> General.
+  Until then, approve each plan that deletes nothing with approve_run on their word. You can
+  turn it off.
+- **Confirm the state after a lost apply.** When Bentra lost contact with a runner during an
+  apply, it can't know what was changed, so the stack's next runs wait. They start again when
+  the runner reports after all, or when someone who may approve its plans has checked the state
+  and confirms it on the stack's page. There is no tool for it: tell the user, don't queue more
+  runs.
+
+## 6. Read what it holds
+get_stack (status, state, latest run), list_stack_resources (addresses, no attribute
+values), list_stack_outputs (a sensitive output has no value), list_stack_runs.
+
+## 7. Retire it
+run `destroy`, have the user approve it in Bentra, then archive_stack. Only a destroyed stack,
+or a new one that never had state, can be archived.
+
+## Not available to an agent
+Downloading a stack's state or rolling it back: state holds secrets in plaintext, so Bentra
+never gives those scopes to an agent's token and there are no tools for them. A stack admin,
+or someone with the write role or higher on its project, does it in Bentra.
+"""
+
 GUIDES = {
     "create-workflow": ("Set up a workflow", CREATE_WORKFLOW),
     "requests": ("Work with requests", REQUESTS),
     "set-up-portal": ("Set up the request portal", SET_UP_PORTAL),
     "administration": ("Administer an organization", ADMINISTRATION),
     "modules": ("Build, release and use modules", MODULES),
+    "infrastructure": ("Create and run stacks", INFRASTRUCTURE),
 }

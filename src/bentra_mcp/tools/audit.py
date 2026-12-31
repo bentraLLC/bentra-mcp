@@ -6,9 +6,9 @@ from typing import Annotated, Any, Literal
 from pydantic import Field
 
 from ..client import BentraClient
-from . import Org, ToolSpec, read
+from . import Org, ToolSpec, read, uid
 
-ActorType = Literal["user", "api_token", "mcp", "runner", "system"]
+ActorType = Literal["user", "api_token", "mcp", "identity", "service", "runner", "system"]
 
 
 def build(client: BentraClient) -> list[ToolSpec]:
@@ -19,9 +19,19 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         actor_type: Annotated[
             ActorType | None,
-            Field(description="user, api_token, mcp (an AI agent), runner or system (Bentra)."),
+            Field(
+                description="user, api_token, mcp (an AI agent), identity (a workflow's own "
+                "identity), service (a service principal), runner or system (Bentra)."
+            ),
         ] = None,
         actor: Annotated[str | None, Field(description="The actor's email.")] = None,
+        identity: Annotated[
+            str | None,
+            Field(
+                description="A workflow identity's `id` (get_workflow_identity): what it did and "
+                "what was changed about it."
+            ),
+        ] = None,
         since: Annotated[str | None, Field(description="From this date (YYYY-MM-DD).")] = None,
         until: Annotated[str | None, Field(description="Up to this date (YYYY-MM-DD).")] = None,
         cursor: Annotated[
@@ -39,6 +49,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
             action=action,
             actor_type=actor_type,
             actor=actor,
+            identity=uid(identity, "identity") if identity else None,
             since=since,
             until=until,
             cursor=cursor,

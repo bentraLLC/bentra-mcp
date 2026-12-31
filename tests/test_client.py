@@ -33,6 +33,74 @@ async def test_maps_http_errors(client, bentra, status, body, expected):
     assert TOKEN not in str(excinfo.value)
 
 
+async def test_a_role_above_the_callers_own_is_not_blamed_on_the_token(client, bentra):
+    bentra.status = 403
+    bentra.body = {"error": "Only the project's admins can.", "code": "role_above_own"}
+    with pytest.raises(ToolError) as excinfo:
+        await client.get(None, "projects/")
+    assert str(excinfo.value) == "Forbidden (role_above_own): Only the project's admins can."
+
+
+@pytest.mark.parametrize("body", [["nope"], "nope", {"error": "nope", "code": "forbidden"}])
+async def test_other_refusals_keep_the_scope_hint(client, bentra, body):
+    bentra.status, bentra.body = 403, body
+    with pytest.raises(ToolError, match="missing a required scope"):
+        await client.get(None, "projects/")
+
+
+THROTTLED = {
+    "error": "Rate limit exceeded: 5,000 requests per hour for this token. "
+    "Try again in 12 minutes.",
+    "code": "throttled",
+    "scope": "token",
+    "limit": 5000,
+    "retry_after": 720,
+}
+
+
+async def test_rate_limited_uses_the_retry_after_header(client, bentra):
+    bentra.status, bentra.body, bentra.headers = 429, THROTTLED, {"Retry-After": "90"}
+    with pytest.raises(ToolError) as excinfo:
+        await client.get(None, "workflows/")
+    assert str(excinfo.value) == (
+        "Bentra's rate limit was reached: Rate limit exceeded: 5,000 requests per hour for "
+        "this token. Try again in 12 minutes. Wait 90 seconds before retrying, not sooner."
+    )
+
+
+@pytest.mark.parametrize("headers", [{}, {"Retry-After": "soon"}, {"Retry-After": ""}])
+async def test_rate_limited_falls_back_to_the_body_retry_after(client, bentra, headers):
+    bentra.status, bentra.body, bentra.headers = 429, THROTTLED, headers
+    with pytest.raises(ToolError, match="12 minutes. Wait 720 seconds before retrying, not sooner"):
+        await client.get(None, "workflows/")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"retry_after": None}, {"retry_after": "later"}, {"retry_after": 0}, ["throttled"]],
+)
+async def test_rate_limited_without_a_retry_time(client, bentra, body):
+    bentra.status, bentra.body = 429, body
+    with pytest.raises(ToolError) as excinfo:
+        await client.get(None, "workflows/")
+    assert str(excinfo.value) == (
+        "Bentra's rate limit was reached. Wait a moment before retrying, not sooner."
+    )
+    assert TOKEN not in str(excinfo.value)
+
+
+async def test_rate_limited_account_call(client, bentra):
+    bentra.status, bentra.body, bentra.headers = 429, THROTTLED, {"Retry-After": "1"}
+    client.credentials.default_account = lambda: "acct_1"
+
+    async def account_token_for(account_id):
+        return TOKEN
+
+    client.credentials.account_token_for = account_token_for
+    with pytest.raises(ToolError, match="Wait 1 second before retrying, not sooner"):
+        await client.account_request("GET", None, "organizations/")
+
+
 async def test_unreachable_bentra(client, bentra):
     bentra.error = httpx2.ConnectError("refused")
     with pytest.raises(ToolError, match="Could not reach Bentra at https://bentra.test"):

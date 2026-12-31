@@ -24,13 +24,14 @@ class FakeBentra:
     status: int = 200
     body: object = field(default_factory=lambda: {"success": True})
     error: Exception | None = None
+    headers: dict[str, str] = field(default_factory=dict)
     calls: list[httpx2.Request] = field(default_factory=list)
 
     def handler(self, request: httpx2.Request) -> httpx2.Response:
         self.calls.append(request)
         if self.error:
             raise self.error
-        return httpx2.Response(self.status, json=self.body)
+        return httpx2.Response(self.status, json=self.body, headers=self.headers)
 
     @property
     def last(self) -> httpx2.Request:

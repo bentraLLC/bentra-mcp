@@ -83,7 +83,7 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def list_approvers(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Designated approvers of a request workflow: users, groups, and group members.
         How many approvals a request needs is `required_approvals` in the settings. Workflow
-        admins, workspace owners and org admins can also approve; they aren't listed."""
+        Admins, the workspace's Admins and org admins can also approve; they aren't listed."""
         return await client.get(org, path(workflow_id, "approvers/"))
 
     async def add_approver(
@@ -103,7 +103,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         approver_id: Annotated[str, Field(description="`id` from list_approvers (user or group).")],
         org: Org = None,
     ) -> dict[str, Any]:
-        """Stop a user or group from being a designated approver."""
+        """Stop a user or group from being a designated approver. That makes approval easier, so
+        with the token an AI agent signs in with it is refused (403 `skip_approval_required`):
+        a person does it in Bentra, don't retry."""
         return await client.delete(
             org, path(workflow_id, f"approvers/{uid(approver_id, 'approver_id')}/")
         )

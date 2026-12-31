@@ -27,13 +27,22 @@ def build(client: BentraClient) -> list[ToolSpec]:
     async def list_workflows(
         page: Annotated[int, Field(ge=1)] = 1,
         page_size: Annotated[int, Field(ge=1, le=100)] = 25,
+        identity: Annotated[
+            Literal["denied"] | None,
+            Field(
+                description="denied: only workflows of workspaces you administer whose recent runs "
+                "failed because their identity lacks a permission (get_workflow_identity)."
+            ),
+        ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
         """List workflows you can access, newest first. Paginated (`count`, `next`, `results`).
 
         workflow_type is `request` (people fill in a form; may need approval) or `job`
         (triggered manually, by API, or on a schedule)."""
-        return await client.get(org, "workflows/", page=page, page_size=page_size)
+        return await client.get(
+            org, "workflows/", page=page, page_size=page_size, identity=identity
+        )
 
     async def get_workflow(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Get one workflow: name, slug, type, status, workspace, owner, tags, runner pool and
@@ -44,11 +53,11 @@ def build(client: BentraClient) -> list[ToolSpec]:
         workspace: Annotated[str, Field(description="Slug of a workspace you belong to.")],
         name: Annotated[str, Field(min_length=1, max_length=255)],
         workflow_type: Annotated[
-            Literal["request", "job", "iac"],
+            Literal["request", "job"],
             Field(
-                description="request (a form, optionally approved), job (manual, API or "
-                "schedule) or iac (Infrastructure: Terraform or OpenTofu, optional form; Team "
-                "plan and above)."
+                description="request (a form, optionally approved) or job (manual, API or "
+                "schedule). Infrastructure is not a workflow type: a step can create a stack "
+                "(bentra://guides/infrastructure)."
             ),
         ],
         description: str = "",
@@ -82,14 +91,11 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Create a workflow. You become its admin.
 
         Without `repository` the files are stored in Bentra: it starts with starter files
-        (`workflow.yml`, plus `form.yml` for request workflows; `workflow.yml` and `main.tf`
-        for iac) and a published v1; edit them, then publish_version. An iac workflow's
-        `workflow.yml` has an `infrastructure:` block (engine `terraform` up to 1.5.7 or
-        `opentofu` 1.6.0+, exact `version`) and `infrastructure: validate|plan|apply` steps;
-        its `form.yml` is optional (see `bentra://schemas/workflow`).
+        (`workflow.yml`, plus `form.yml` for request workflows) and a published v1; edit
+        them, then publish_version.
 
         With `repository` (and `connector_id`) Bentra finds `workflow.yml`, `form.yml` (request
-        workflows; optional for iac) and `README.md` by name in `working_directory` of that
+        workflows) and `README.md` by name in `working_directory` of that
         repo, at `branch` or pinned `tag`. There are no file paths to set. Many workflows may
         share one repository, one folder each. Find connectors, repos and tags with
         list_connectors, list_repositories and list_repository_refs."""
@@ -176,6 +182,15 @@ def build(client: BentraClient) -> list[ToolSpec]:
         if not body:
             raise ToolError("Pass at least one thing to change.")
         return await client.patch(org, f"workflows/{uid(workflow_id, 'workflow_id')}/", body)
+
+    async def get_workflow_identity(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
+        """Get the workflow's own identity (`workflow/<slug>`): whether it is active and the
+        `permissions` it holds, each on the workspace or one project, stack, collection or
+        workflow. `stack:` and `trigger_workflow:` steps and scripts that call Bentra act as it.
+        `can_manage` says whether you may change it. The workflow's Editors and workspace Admins
+        can read it. A workspace Admin grants permissions in Bentra under the workflow's
+        Settings > Execution > Execution Identity, never here."""
+        return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/identity/")
 
     async def get_workflow_settings(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
         """Intake settings. Request workflows: API intake, form visibility, request
@@ -276,7 +291,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
         """Change only the settings you pass; everything else stays as is. Form, portal
         and approval settings apply to request workflows; manual_trigger_enabled
         and schedule to job workflows. Passing a setting of the other type is rejected.
-        Approvers themselves are managed with add_approver."""
+        Approvers themselves are managed with add_approver. Making approval easier
+        (require_approvers false, a lower required_approvals, allow_self_approval true) is
+        refused with the token an AI agent signs in with (403 `skip_approval_required`): a
+        person does it in Bentra, don't retry."""
         changes = {
             key: value
             for key, value in {
@@ -339,6 +357,34 @@ def build(client: BentraClient) -> list[ToolSpec]:
             body["branch_name"] = branch_name
         return await client.put(org, f"workflows/{uid(workflow_id, 'workflow_id')}/form/", body)
 
+    async def get_workflow_file(workflow_id: WorkflowId, org: Org = None) -> dict[str, Any]:
+        """A workflow's workflow.yml: the draft for Bentra-stored workflows, or the published
+        version (with its path in the repository) for repo-backed ones."""
+        return await client.get(org, f"workflows/{uid(workflow_id, 'workflow_id')}/workflow-file/")
+
+    async def update_workflow_file(
+        workflow_id: WorkflowId,
+        yaml: Annotated[str, Field(min_length=1, description="The whole new workflow.yml.")],
+        commit_message: Annotated[str, Field(description="Commit and PR title.")] = "",
+        branch_name: Annotated[str, Field(description="Branch to create for the PR.")] = "",
+        acknowledge_invalid: Annotated[
+            bool, Field(description="Open the PR even if workflow.yml has problems.")
+        ] = False,
+        org: Org = None,
+    ) -> dict[str, Any]:
+        """Change a repo-backed workflow's workflow.yml: opens a pull request against the
+        tracked branch and returns its URL; the steps change once it's merged and synced.
+        Bentra-stored workflows use update_file, then publish_version. Check the text with
+        validate_workflow first; problems are returned unless acknowledge_invalid."""
+        body: dict[str, Any] = {"yaml": yaml, "acknowledge_invalid": acknowledge_invalid}
+        if commit_message:
+            body["commit_message"] = commit_message
+        if branch_name:
+            body["branch_name"] = branch_name
+        return await client.put(
+            org, f"workflows/{uid(workflow_id, 'workflow_id')}/workflow-file/", body
+        )
+
     async def set_workflow_status(
         workflow_id: WorkflowId, status: Literal["active", "paused", "archived"], org: Org = None
     ) -> dict[str, Any]:
@@ -361,10 +407,13 @@ def build(client: BentraClient) -> list[ToolSpec]:
         read(get_workflow),
         write(create_workflow),
         write(update_workflow, idempotent=True),
+        read(get_workflow_identity),
         read(get_workflow_settings),
         write(update_workflow_settings, idempotent=True),
         read(get_form),
         write(update_form),
+        read(get_workflow_file),
+        write(update_workflow_file),
         destructive(set_workflow_status, idempotent=True),
         destructive(delete_workflow),
     ]

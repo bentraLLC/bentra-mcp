@@ -2,6 +2,7 @@
 that org's token from the credentials, and turns HTTP failures into ToolErrors that tell the
 model (and the user) what went wrong. Tokens never appear in any message."""
 
+import math
 import re
 from importlib.metadata import version
 from typing import Any
@@ -28,6 +29,63 @@ def _detail(response: httpx2.Response) -> str:
     return str(body)[:300]
 
 
+def _stacks_in_use(response: httpx2.Response) -> str:
+    """Every stack an `identity_provider_in_use` refusal lists. Its message names only a few,
+    and the user has to agree to all of them before a call that detaches them."""
+    if _code(response) != "identity_provider_in_use":
+        return ""
+    body = response.json()
+    stacks = body.get("stacks") or []
+    names = ", ".join(f"{s['name']} (workspace {s['workspace']}, {s['id']})" for s in stacks)
+    total = body.get("stack_count") or len(stacks)
+    more = f", and {total - len(stacks)} more not listed" if total > len(stacks) else ""
+    return f" Stacks ({total}): {names}{more}." if stacks else ""
+
+
+def _code(response: httpx2.Response) -> str | None:
+    """The error's `code` in Bentra's error envelope, if it has one."""
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    code = body.get("code") if isinstance(body, dict) else None
+    return code if isinstance(code, str) else None
+
+
+def _retry_seconds(value: object) -> int | None:
+    """A wait from Bentra (the Retry-After header or the body's `retry_after`) as whole
+    seconds, or None when it is missing or not a positive number."""
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        return None
+    return math.ceil(seconds) if 0 < seconds < math.inf else None
+
+
+def _rate_limited(response: httpx2.Response) -> ToolError:
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    body = body if isinstance(body, dict) else {}
+    message = body.get("error")
+    reached = (
+        f"Bentra's rate limit was reached: {message.strip()}"
+        if isinstance(message, str) and message.strip()
+        else "Bentra's rate limit was reached."
+    )
+    seconds = _retry_seconds(response.headers.get("Retry-After")) or _retry_seconds(
+        body.get("retry_after")
+    )
+    if seconds is None:
+        wait = "a moment"
+    else:
+        wait = f"{seconds} second{'' if seconds == 1 else 's'}"
+    return ToolError(f"{reached} Wait {wait} before retrying, not sooner.")
+
+
 _UNSAFE_PATH = re.compile(r"[?#%\\]|//")
 
 
@@ -51,6 +109,9 @@ def error_for(response: httpx2.Response) -> ToolError:
     if status == 402:
         # A plan gate or a lapsed license: Bentra's message names the feature and the plan.
         return ToolError(f"Not available on this plan: {detail}")
+    if status == 403 and _code(response) == "role_above_own":
+        # The caller's own role is the limit: a different token or scope wouldn't help.
+        return ToolError(f"Forbidden (role_above_own): {detail}")
     if status == 403:
         return ToolError(
             f"Forbidden: {detail} The API token may be missing a required scope, or your "
@@ -60,9 +121,11 @@ def error_for(response: httpx2.Response) -> ToolError:
     if status == 404:
         return ToolError(f"Not found, or you don't have access to it: {detail}")
     if status == 409:
-        return ToolError(f"Conflict: {detail}")
+        return ToolError(f"Conflict: {detail}{_stacks_in_use(response)}")
     if status in (400, 422):
         return ToolError(f"Bentra rejected the request: {detail}")
+    if status == 429:
+        return _rate_limited(response)
     if status == 502:
         return ToolError(f"A service Bentra depends on failed: {detail}")
     return ToolError(f"Bentra returned an unexpected error (HTTP {status}). Try again later.")

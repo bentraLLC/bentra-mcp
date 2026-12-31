@@ -24,7 +24,6 @@ PATTERN_EXAMPLES = {
 # schema doesn't state. Merged over the generated required arguments.
 OVERRIDES: dict[str, dict[str, Any]] = {
     "update_connector": {"name": "Renamed"},
-    "set_connector_write_access": {"workflow_dispatch": True},
     "add_connector_maintainer": {"user": "maintainer@bentra.test"},
     "update_workflow": {"name": "Renamed"},
     "add_approver": {"user": "approver@bentra.test"},
@@ -43,6 +42,20 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "add_group_member": {"users": ["member@bentra.test"]},
     "remove_group_member": {"user": "member@bentra.test"},
     "update_module_source": {"ref": "main"},
+    "update_project": {"name": "renamed"},
+    "create_stack": {
+        "connector_id": UUID,
+        "repository": "https://git.example.test/acme/infra",
+        "ref": "main",
+    },
+    "update_stack": {"name": "Renamed"},
+    "grant_workflow_trigger": {"source_workflow_ids": [UUID]},
+    "update_workflow_trigger_settings": {"accepts_workflow_triggers": True},
+    "update_stack_variable": {"hcl": True},
+    "update_state_backend": {"name": "Renamed"},
+    "set_stack_permission": {"user_id": "42"},
+    "update_identity_provider": {"name": "Renamed"},
+    "get_trust_subjects": {"scope": "stack", "id": UUID},
 }
 
 

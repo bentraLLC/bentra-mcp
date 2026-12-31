@@ -20,8 +20,9 @@ def build(client: BentraClient) -> list[ToolSpec]:
         ] = None,
         org: Org = None,
     ) -> dict[str, Any]:
-        """Start a job workflow now. Follow the queued run with get_run(`run_id`). At the
-        plan's concurrent run limit it waits in the queue; don't trigger it again."""
+        """Start a job workflow now. Returns the queued `run`; `run_id` is the same as `run.id`.
+        Follow it with get_run(`run_id`). At the plan's concurrent run limit it waits in the
+        queue; don't trigger it again."""
         return await client.post(
             org,
             f"workflows/{uid(workflow_id, 'workflow_id')}/runs/trigger/",
@@ -82,7 +83,10 @@ def build(client: BentraClient) -> list[ToolSpec]:
         return await client.post(org, f"runs/{uid(run_id, 'run_id')}/rerun/")
 
     async def cancel_run(run_id: RunId, org: Org = None) -> dict[str, Any]:
-        """Cancel a run no runner holds: one that is queued, or waiting for approval."""
+        """Cancel a run that is queued or waiting. A stack's run that is planning or applying is
+        asked to stop: `cancelling` is true until its runner has stopped the engine, so read it
+        again with get_run. Cancelling while it applies leaves the infrastructure partly changed.
+        A workflow's run can't be cancelled once a runner has started it."""
         return await client.post(org, f"runs/{uid(run_id, 'run_id')}/cancel/")
 
     async def approve_run(
@@ -94,8 +98,18 @@ def build(client: BentraClient) -> list[ToolSpec]:
         and a runner continues from that step. Read get_run's `approval.message` first, and
         only approve when the user has said to: this lets the remaining steps run. Allowed
         for the workflow's editors and admins and, on a request workflow, the form's
-        approvers."""
-        return await client.post(org, f"runs/{uid(run_id, 'run_id')}/approve/", {"note": note})
+        approvers; on a stack's run, for the stack's editors and admins.
+
+        A stack's plan that **destroys or replaces** any resource can't be approved here (403
+        `scope_required`), even when the user may approve it. Don't retry: show them the
+        plan (get_stack_plan) and the run's `url` (from run_stack_operation or
+        list_stack_runs), and ask them to approve it in Bentra. Approving other plans, and
+        rejecting any, works."""
+        return await client.post(
+            org,
+            f"runs/{uid(run_id, 'run_id')}/approve/",
+            {"note": note, "allow_destroy": False},
+        )
 
     async def reject_run(
         run_id: RunId,

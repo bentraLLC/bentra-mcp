@@ -23,6 +23,15 @@ async def test_list_audit_events_passes_filters(server, bentra):
     }
 
 
+async def test_list_audit_events_of_a_workflow_identity(server, bentra):
+    bentra.body = {"results": [], "next_cursor": None}
+    identity = "11111111-1111-4111-8111-111111111111"
+    await server.call_tool("list_audit_events", {"identity": identity})
+    assert dict(bentra.last.url.params) == {"identity": identity, "page_size": "50"}
+    with pytest.raises(ToolError):
+        await server.call_tool("list_audit_events", {"identity": "workflow/provision"})
+
+
 async def test_list_audit_events_without_the_plan(server, bentra):
     bentra.status = 402
     bentra.body = {
@@ -31,3 +40,9 @@ async def test_list_audit_events_without_the_plan(server, bentra):
     }
     with pytest.raises(ToolError):
         await server.call_tool("list_audit_events", {})
+
+
+async def test_list_audit_events_of_service_principals(server, bentra):
+    bentra.body = {"results": [], "next_cursor": None}
+    await server.call_tool("list_audit_events", {"actor_type": "service"})
+    assert dict(bentra.last.url.params) == {"actor_type": "service", "page_size": "50"}
