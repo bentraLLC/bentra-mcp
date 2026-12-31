@@ -589,6 +589,7 @@ async def test_stacks_toolset(config, client):
         "delete_state_backend",
         "move_stack_state",
         "delete_identity_provider",
+        "set_identity_provider_availability",
         "clear_stack_identity_provider",
         "remove_stack_permission",
     ):

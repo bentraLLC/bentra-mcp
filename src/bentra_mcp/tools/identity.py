@@ -279,7 +279,7 @@ def _availability_tools(client: BentraClient) -> list[ToolSpec]:
         )
 
     return [
-        write(set_identity_provider_availability, idempotent=True),
+        destructive(set_identity_provider_availability, idempotent=True),
         read(get_trust_subjects),
     ]
 
