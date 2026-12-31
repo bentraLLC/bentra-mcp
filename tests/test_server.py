@@ -19,6 +19,8 @@ async def test_annotations(server):
     assert tools["create_workflow"].annotations.read_only_hint is False
     assert tools["create_workflow"].annotations.destructive_hint is False
     assert "delete_organization" not in tools  # an agent can never delete an organization
+    # What a connector may do is set on GitHub, never in Bentra.
+    assert "set_connector_write_access" not in tools
     assert all(t.annotations.open_world_hint is False for t in tools.values())
 
 
